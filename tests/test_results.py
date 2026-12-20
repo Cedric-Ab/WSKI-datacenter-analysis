@@ -262,19 +262,28 @@ class FileResultsWriterTests(unittest.TestCase):
             self.assertEqual(list(output_root.glob("*/manifest.json")), [])
             self.assertFalse(second_writer._staging_dir.exists())
 
-    def test_rejects_unsafe_or_conflicting_artifact_names(self):
+    def test_accepts_dotted_group_names_and_rejects_paths_or_conflicting_names(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
-            writer = FileResultsWriter(Path(temporary_directory) / "results")
+            output_root = Path(temporary_directory) / "results"
+            writer = FileResultsWriter(output_root)
             table = _DataFrameStub("value\n1\n")
 
+            writer.write_dataframe("datacenters.table.csv", table)
             with self.assertRaises(ValueError):
-                writer.write_dataframe("nested/table.csv", table)
-            writer.write_dataframe("table", table)
+                writer.write_dataframe("../outside.csv", table)
             with self.assertRaises(ValueError):
-                writer.write_dataframe("TABLE.csv", table)
+                writer.write_dataframe("datacenters/../outside.csv", table)
+            with self.assertRaises(ValueError):
+                writer.write_dataframe("datacenters\\table.csv", table)
+            with self.assertRaises(ValueError):
+                writer.write_dataframe("DATACENTERS.TABLE.csv", table)
             with self.assertRaises(ValueError):
                 writer.write_json("manifest.json", {})
-            writer.abort()
+            writer.commit()
+
+            self.assertTrue((output_root / "datacenters.table.csv").is_file())
+            manifest = json.loads((output_root / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["artifacts"], ["datacenters.table.csv"])
 
     def test_rejects_invalid_previous_manifest_paths_and_missing_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

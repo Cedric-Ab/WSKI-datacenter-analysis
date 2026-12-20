@@ -88,7 +88,7 @@ class UnivariateAnalysis(Analysis[UnivariateAnalysisResults]):
 
         if writer is not None:
             writer.write_json(
-                f"{self.column}_univariate_analysis",
+                f"{self.column}.univariate_analysis",
                 json_safe(asdict(results)),
             )
             return

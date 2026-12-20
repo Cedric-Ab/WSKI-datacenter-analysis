@@ -69,7 +69,7 @@ class UnivariateAnalysisTests(unittest.TestCase):
 
         self.assertEqual(results.mean, 26.5)
         writer.write_json.assert_called_once_with(
-            "values_univariate_analysis",
+            "values.univariate_analysis",
             {
                 "mean": 26.5,
                 "median": 2.5,

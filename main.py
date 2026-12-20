@@ -1,9 +1,10 @@
 """Run the analysis and write its results bundle.
 
 By default, CSV tables (the cleaned source data, merged data, and source
-comparisons), JSON reports, evaluation PNGs, and standalone choropleth HTML
-files are written directly to ``_results/``; pass ``output_root`` to ``main()``
-to choose another location.
+comparisons), merge reports, and standalone choropleth HTML files are written
+directly to ``_results/``. Analysis methods combine dotted group prefixes with
+artifact names before the writer adds each format extension. Pass ``output_root``
+to ``main()`` to choose another location.
 The latest bundle stays at that root, while a later successful run archives
 the previous bundle and its manifest under ``<output_root>/<run_id>/``.
 """
@@ -37,13 +38,13 @@ class MainRunner:
             dataframe,
             bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
             bivariate.AxisSpec("energy_price"),
-            output_name="datacenters_vs_energy_price",
+            analysis_name="datacenters_vs_energy_price",
         ).run(writer=results, regression_method="theil_sen")
         bivariate.BivariateAnalysis(
             dataframe,
             bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
             bivariate.AxisSpec("gdp", scale="log", regression_scale="log"),
-            output_name="datacenters_vs_gdp",
+            analysis_name="datacenters_vs_gdp",
         ).run(writer=results, regression_method="theil_sen")
 
     @classmethod
@@ -52,7 +53,7 @@ class MainRunner:
             dataframe,
             x_column,
             y_column,
-            output_name=f"{name}_source_comparison",
+            analysis_name=name,
             source_comparison_dataframe=dataframe,
         ).run(writer=results)
 

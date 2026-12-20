@@ -219,7 +219,10 @@ class BivariateTests(unittest.TestCase):
             analysis.plot(writer=writer)
 
         writer.write_matplotlib_png.assert_called_once()
-        self.assertEqual(writer.write_matplotlib_png.call_args.args[0], "x_vs_y")
+        self.assertEqual(
+            writer.write_matplotlib_png.call_args.args[0],
+            "x_vs_y.bivariate_analysis",
+        )
         figure = writer.write_matplotlib_png.call_args.args[1]
         close.assert_called_once_with(figure)
         self.assertFalse(bivariate.plt.fignum_exists(figure.number))
@@ -233,7 +236,7 @@ class BivariateTests(unittest.TestCase):
             data,
             "energy_price_bb",
             "energy_price_statista",
-            output_name="energy_price_source_comparison",
+            analysis_name="energy_price",
             source_comparison_dataframe=data,
         )
         analysis.calculate()
@@ -241,9 +244,9 @@ class BivariateTests(unittest.TestCase):
 
         analysis.report(writer=writer)
 
-        writer.write_dataframe.assert_called_once_with("energy_price_source_comparison", data)
+        writer.write_dataframe.assert_called_once_with("energy_price.source_comparison", data)
         report_name, report = writer.write_json.call_args.args
-        self.assertEqual(report_name, "energy_price_source_comparison")
+        self.assertEqual(report_name, "energy_price.source_comparison")
         self.assertEqual(report["x_column"], "energy_price_bb")
         self.assertEqual(report["y_column"], "energy_price_statista")
         self.assertEqual(report["sample_size"], 3)

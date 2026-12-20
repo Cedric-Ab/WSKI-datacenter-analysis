@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from numbers import Integral, Real
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeGuard, TypedDict
 
 if TYPE_CHECKING:
@@ -203,6 +203,7 @@ class FileResultsWriter(ResultsWriter):
         for artifact in self._artifacts:
             source = staging_dir / artifact
             destination = self.output_root / artifact
+            destination.parent.mkdir(parents=True, exist_ok=True)
             source.replace(destination)
             promoted_files.append(destination)
 
@@ -254,10 +255,13 @@ class FileResultsWriter(ResultsWriter):
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Artifact names must be non-empty strings")
         filename = name.strip()
-        if not FileResultsWriter._is_safe_path_component(filename) or filename.endswith((".", " ")):
+        if (
+            not FileResultsWriter._is_safe_path_component(filename)
+            or filename.endswith((".", " "))
+        ):
             raise ValueError("Artifacts must be written directly in the output root")
-        suffix = Path(filename).suffix
-        if suffix:
+        suffix = Path(filename).suffix.casefold()
+        if suffix in {".csv", ".json", ".html", ".png"}:
             if suffix.casefold() != extension:
                 raise ValueError(f"Artifact name must use the {extension} extension: {filename}")
             return filename
@@ -275,12 +279,27 @@ class FileResultsWriter(ResultsWriter):
         )
 
     @classmethod
+    def _is_safe_relative_artifact_path(cls, value: object) -> bool:
+        if not isinstance(value, str) or not value:
+            return False
+        path = PurePosixPath(value)
+        return (
+            not path.is_absolute()
+            and bool(path.parts)
+            and path.as_posix() == value
+            and all(
+                cls._is_safe_path_component(part) and not part.endswith((".", " "))
+                for part in path.parts
+            )
+        )
+
+    @classmethod
     def _is_valid_run_id(cls, run_id: object) -> TypeGuard[str]:
         return cls._is_safe_path_component(run_id)
 
     @classmethod
     def _is_valid_artifact_name(cls, artifact: object) -> TypeGuard[str]:
-        return cls._is_safe_path_component(artifact)
+        return cls._is_safe_relative_artifact_path(artifact)
 
     def _is_managed_artifact_file(self, artifact: str) -> bool:
         return (self.output_root / artifact).is_file()
@@ -347,7 +366,9 @@ class InteractiveResultsWriter(ResultsWriter):
 
     @staticmethod
     def _print_section(name: str, content: str) -> None:
-        title = name.replace("_", " ").upper()
+        group, separator, artifact_name = name.partition(".")
+        title_parts = (group, artifact_name) if separator else (name,)
+        title = "\n".join(part.replace("_", " ").upper() for part in title_parts)
         print(f"{InteractiveResultsWriter.DIVIDER_THICK}\n{title}\n{InteractiveResultsWriter.DIVIDER_THIN}\n{content}\n")
 
     def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
@@ -362,11 +383,14 @@ class InteractiveResultsWriter(ResultsWriter):
         self._print_section(name, json.dumps(data, ensure_ascii=False, indent=2))
 
     def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        if "." in name:
+            self._print_section(name, "Interactive plot")
         figure.show()
 
     def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
         from matplotlib import pyplot
 
+        self._print_section(name, "Interactive plot")
         figure.show()
         pyplot.show(block=True)
 
