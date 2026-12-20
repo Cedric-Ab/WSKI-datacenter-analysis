@@ -86,7 +86,7 @@ class MainTests(unittest.TestCase):
                 warnings.simplefilter("ignore")
                 result = main.MainRunner(result_writer=result_writer).run()
 
-            self.assertEqual(result, output_root)
+            self.assertIsNone(result)
             create_writer.assert_not_called()
             get_datacenters.assert_called_once_with()
             get_energy_prices.assert_called_once_with()
@@ -212,7 +212,7 @@ class MainTests(unittest.TestCase):
                 warnings.simplefilter("ignore")
                 second_result = main.main(output_root=output_root)
 
-            self.assertEqual(second_result, output_root)
+            self.assertIsNone(second_result)
             archived_bundle = output_root / archived_run_id
             self.assertTrue((archived_bundle / "manifest.json").is_file())
             for artifact in manifest["artifacts"]:
@@ -239,7 +239,7 @@ class MainTests(unittest.TestCase):
         )
         runner_class.assert_called_once_with(result_writer=composite_writer_class.return_value)
         runner_class.return_value.run.assert_called_once_with()
-        self.assertEqual(result, runner_class.return_value.run.return_value)
+        self.assertIsNone(result)
 
     def test_main_passes_injected_result_writer_to_runner(self):
         result_writer = object()
@@ -252,7 +252,7 @@ class MainTests(unittest.TestCase):
         writer_class.assert_not_called()
         runner_class.assert_called_once_with(result_writer=result_writer)
         runner_class.return_value.run.assert_called_once_with()
-        self.assertEqual(result, runner_class.return_value.run.return_value)
+        self.assertIsNone(result)
 
 
 if __name__ == "__main__":

@@ -23,8 +23,6 @@ class ResultsManifest(TypedDict):
 
 
 class ResultsWriter(Protocol):
-    output_root: Path
-
     def __enter__(self) -> ResultsWriter:
         """Return this writer for use as a context manager."""
         ...
@@ -312,9 +310,6 @@ class InteractiveResultsWriter(ResultsWriter):
     DIVIDER_THIN = "-" * 80
     MAX_DISPLAY_ROWS = 10
 
-    def __init__(self) -> None:
-        self.output_root = Path(".")
-
     def __enter__(self) -> InteractiveResultsWriter:
         return self
 
@@ -360,7 +355,6 @@ class CompositeResultsWriter(ResultsWriter):
         self.writers = tuple(writers)
         if not self.writers:
             raise ValueError("A composite results writer requires at least one writer")
-        self.output_root = self.writers[0].output_root
         self._active_writers = self.writers
         self._exit_stack: ExitStack | None = None
 
@@ -377,7 +371,6 @@ class CompositeResultsWriter(ResultsWriter):
             self._active_writers = self.writers
             raise
         self._exit_stack = exit_stack
-        self.output_root = self._active_writers[0].output_root
         return self
 
     def __exit__(self, exception_type, exception, traceback) -> bool:
@@ -389,7 +382,6 @@ class CompositeResultsWriter(ResultsWriter):
             return exit_stack.__exit__(exception_type, exception, traceback)
         finally:
             self._active_writers = self.writers
-            self.output_root = self.writers[0].output_root
 
     def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
         for writer in self._active_writers:

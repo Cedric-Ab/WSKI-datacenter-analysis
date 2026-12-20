@@ -1,12 +1,10 @@
 import unittest
-from pathlib import Path
 
 from shared_utils.results import CompositeResultsWriter
 
 
 class _RecordingResultsWriter:
-    def __init__(self, output_root):
-        self.output_root = Path(output_root)
+    def __init__(self):
         self.calls = []
 
     def __enter__(self):
@@ -42,9 +40,10 @@ class _RecordingResultsWriter:
 
 class CompositeResultsWriterTests(unittest.TestCase):
     def test_forwards_artifact_writes_and_lifecycle_to_all_writers(self):
-        first_writer = _RecordingResultsWriter("first")
-        second_writer = _RecordingResultsWriter("second")
+        first_writer = _RecordingResultsWriter()
+        second_writer = _RecordingResultsWriter()
         writer = CompositeResultsWriter([first_writer, second_writer])
+        self.assertFalse(hasattr(writer, "output_root"))
         dataframe = object()
         plotly_figure = object()
         matplotlib_figure = object()
@@ -73,8 +72,8 @@ class CompositeResultsWriterTests(unittest.TestCase):
         self.assertIs(first_writer.calls[3][2], matplotlib_figure)
 
     def test_context_manager_commits_children_on_success(self):
-        first_writer = _RecordingResultsWriter("first")
-        second_writer = _RecordingResultsWriter("second")
+        first_writer = _RecordingResultsWriter()
+        second_writer = _RecordingResultsWriter()
         composite = CompositeResultsWriter([first_writer, second_writer])
 
         with composite as writer:
@@ -91,8 +90,8 @@ class CompositeResultsWriterTests(unittest.TestCase):
         )
 
     def test_context_manager_aborts_children_on_exception(self):
-        first_writer = _RecordingResultsWriter("first")
-        second_writer = _RecordingResultsWriter("second")
+        first_writer = _RecordingResultsWriter()
+        second_writer = _RecordingResultsWriter()
         composite = CompositeResultsWriter([first_writer, second_writer])
 
         with self.assertRaisesRegex(RuntimeError, "write failed"):

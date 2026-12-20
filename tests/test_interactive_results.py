@@ -36,6 +36,7 @@ class _FigureStub:
 class InteractiveResultsWriterTests(unittest.TestCase):
     def test_prints_dataframes_and_json_to_console_without_writing_files(self):
         writer = InteractiveResultsWriter()
+        self.assertFalse(hasattr(writer, "output_root"))
         dataframe = _DataFrameStub([("A", 1)])
         output = io.StringIO()
 

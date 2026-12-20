@@ -132,7 +132,7 @@ class MainRunner:
             gdp_choropleth.create_gdp_choropleth(gdp_data),
         )
 
-    def run(self):
+    def run(self) -> None:
         datacenters = parse_datacenter.get_data()
         energy_prices = parse_energy_prices.get_data()
         gdp = parse_gdp.get_data()
@@ -167,10 +167,8 @@ class MainRunner:
                 },
             )
 
-        return results.output_root
 
-
-def main(result_writer: ResultsWriter | None = None, output_root=None):
+def main(result_writer: ResultsWriter | None = None, output_root=None) -> None:
     def create_default_result_writer():
         return CompositeResultsWriter((
             FileResultsWriter(output_root=output_root),
@@ -180,7 +178,7 @@ def main(result_writer: ResultsWriter | None = None, output_root=None):
     result_writer: ResultsWriter = (
         result_writer if result_writer is not None else create_default_result_writer()
     )
-    return MainRunner(result_writer=result_writer).run()
+    MainRunner(result_writer=result_writer).run()
 
 
 if __name__ == "__main__":
