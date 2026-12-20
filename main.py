@@ -8,10 +8,6 @@ The latest bundle stays at that root, while a later successful run archives
 the previous bundle and its manifest under ``<output_root>/<run_id>/``.
 """
 
-import math
-from dataclasses import asdict
-from numbers import Integral, Real
-
 from analysis import bivariate
 from analysis import univariate_analysis
 from analysis.choropleth import (
@@ -23,96 +19,61 @@ from analysis.country_dataset import CountryDatasetBuilder
 from parsing import parse_datacenter
 from parsing import parse_energy_prices
 from parsing import parse_gdp
-from shared_utils.results import ResultsWriter, InteractiveResultsWriter, FileResultsWriter, CompositeResultsWriter
+from shared_utils.results import (
+    CompositeResultsWriter,
+    FileResultsWriter,
+    InteractiveResultsWriter,
+    ResultsWriter,
+)
 
 
 class MainRunner:
     def __init__(self, result_writer: ResultsWriter):
         self.result_writer: ResultsWriter = result_writer
 
-    @staticmethod
-    def _json_safe(value):
-        if isinstance(value, dict):
-            return {key: MainRunner._json_safe(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [MainRunner._json_safe(item) for item in value]
-        if isinstance(value, Integral):
-            return int(value)
-        if isinstance(value, Real):
-            numeric_value = float(value)
-            return numeric_value if math.isfinite(numeric_value) else None
-        return value
-
-    @staticmethod
-    def _calculate_and_save_analysis(dataframe, x_axis, y_axis, regression_method, name, results):
-        analysis = bivariate.BivariateAnalysis(dataframe, x_axis, y_axis)
-        analysis_results = analysis.calculate(regression_method=regression_method)
-        analysis.plot()
-        figure = bivariate.plt.gcf()
-        try:
-            results.write_matplotlib_png(name, figure)
-        finally:
-            bivariate.plt.close(figure)
-        return MainRunner._json_safe(asdict(analysis_results))
-
     @classmethod
     def run_evaluations(cls, dataframe, results):
-        return {
-            "datacenters_vs_energy_price": cls._calculate_and_save_analysis(
-                dataframe,
-                bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
-                bivariate.AxisSpec("energy_price"),
-                "theil_sen",
-                "datacenters_vs_energy_price",
-                results,
-            ),
-            "datacenters_vs_gdp": cls._calculate_and_save_analysis(
-                dataframe,
-                bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
-                bivariate.AxisSpec("gdp", scale="log", regression_scale="log"),
-                "theil_sen",
-                "datacenters_vs_gdp",
-                results,
-            ),
-        }
+        bivariate.BivariateAnalysis(
+            dataframe,
+            bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
+            bivariate.AxisSpec("energy_price"),
+            output_name="datacenters_vs_energy_price",
+        ).run(writer=results, regression_method="theil_sen")
+        bivariate.BivariateAnalysis(
+            dataframe,
+            bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
+            bivariate.AxisSpec("gdp", scale="log", regression_scale="log"),
+            output_name="datacenters_vs_gdp",
+        ).run(writer=results, regression_method="theil_sen")
 
     @classmethod
     def _run_source_comparison(cls, dataframe, x_column, y_column, name, results):
-        results.write_dataframe(f"{name}_source_comparison", dataframe)
-        comparison_results = cls._calculate_and_save_analysis(
-            dataframe.dropna(subset=[x_column, y_column]),
+        bivariate.BivariateAnalysis(
+            dataframe,
             x_column,
             y_column,
-            None,
-            f"{name}_source_comparison",
-            results,
-        )
-        return {
-            "x_column": x_column,
-            "y_column": y_column,
-            **comparison_results,
-        }
+            output_name=f"{name}_source_comparison",
+            source_comparison_dataframe=dataframe,
+        ).run(writer=results)
 
     @classmethod
     def _collect_source_comparisons(cls, results):
         energy_price_data = parse_energy_prices.merged_data_sets()
         gdp_data = parse_gdp.merged_data_sets()
-        return {
-            "energy_price": cls._run_source_comparison(
-                energy_price_data,
-                "energy_price_bb",
-                "energy_price_statista",
-                "energy_price",
-                results,
-            ),
-            "gdp": cls._run_source_comparison(
-                gdp_data,
-                "gdp_kaggle",
-                "gdp_worldbank",
-                "gdp",
-                results,
-            ),
-        }
+        cls._run_source_comparison(
+            energy_price_data,
+            "energy_price_bb",
+            "energy_price_statista",
+            "energy_price",
+            results,
+        )
+        cls._run_source_comparison(
+            gdp_data,
+            "gdp_kaggle",
+            "gdp_worldbank",
+            "gdp",
+            results,
+        )
 
     @staticmethod
     def _export_choropleths(datacenters, energy_prices, gdp, results):
@@ -152,37 +113,12 @@ class MainRunner:
             results.write_dataframe("merged_data", merged_data)
             results.write_json("merge_report", exclusion_report)
 
-            results.write_json(
-                "datacenters_univariate_analysis",
-                self._json_safe(univariate_analysis.calculate_column_statistics(
-                    merged_data,
-                    "datacenters",
-                )),
-            )
-            results.write_json(
-                "energy_price_univariate_analysis",
-                self._json_safe(univariate_analysis.calculate_column_statistics(
-                    merged_data,
-                    "energy_price",
-                )),
-            )
-            results.write_json(
-                "gdp_univariate_analysis",
-                self._json_safe(univariate_analysis.calculate_column_statistics(
-                    merged_data,
-                    "gdp",
-                )),
-            )
-            evaluation_results = self.run_evaluations(merged_data, results)
-            source_comparison_results = self._collect_source_comparisons(results)
+            univariate_analysis.UnivariateAnalysis(merged_data, "datacenters").run(writer=results)
+            univariate_analysis.UnivariateAnalysis(merged_data, "energy_price").run(writer=results)
+            univariate_analysis.UnivariateAnalysis(merged_data, "gdp").run(writer=results)
+            self.run_evaluations(merged_data, results)
+            self._collect_source_comparisons(results)
             self._export_choropleths(datacenters, energy_prices, gdp, results)
-            results.write_json(
-                "correlation_regression_results",
-                {
-                    "merged_data": evaluation_results,
-                    "source_comparisons": source_comparison_results,
-                },
-            )
 
 
 def main(result_writer: ResultsWriter | None = None, output_root=None) -> None:

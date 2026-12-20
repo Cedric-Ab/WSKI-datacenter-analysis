@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from shared_utils.results import FileResultsWriter
+from shared_utils.results import FileResultsWriter, json_safe
 
 
 class _DataFrameStub:
@@ -43,6 +43,12 @@ class _MatplotlibFigureStub:
 
 
 class FileResultsWriterTests(unittest.TestCase):
+    def test_json_safe_converts_non_finite_numbers_in_nested_payloads(self):
+        self.assertEqual(
+            json_safe({"values": [float("nan"), float("inf"), 2]}),
+            {"values": [None, None, 2]},
+        )
+
     def test_default_output_root_is_visible_results_directory(self):
         self.assertEqual(FileResultsWriter.DEFAULT_OUTPUT_ROOT, Path("_results"))
 

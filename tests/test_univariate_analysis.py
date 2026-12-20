@@ -2,6 +2,7 @@ import unittest
 from contextlib import redirect_stdout
 from dataclasses import FrozenInstanceError
 from io import StringIO
+from unittest.mock import Mock
 
 import pandas as pd
 
@@ -59,6 +60,31 @@ class UnivariateAnalysisTests(unittest.TestCase):
         self.assertEqual(results.mean, 26.5)
         self.assertIn("Univariate analysis for values", output.getvalue())
         self.assertIn("mean = 26.50000000", output.getvalue())
+
+    def test_run_writes_json_report_through_writer(self):
+        analysis = univariate_analysis.UnivariateAnalysis(self.data, "values")
+        writer = Mock()
+
+        results = analysis.run(writer=writer)
+
+        self.assertEqual(results.mean, 26.5)
+        writer.write_json.assert_called_once_with(
+            "values_univariate_analysis",
+            {
+                "mean": 26.5,
+                "median": 2.5,
+                "mean_absolute_deviation": 36.75,
+                "median_absolute_deviation": 1.0,
+                "variance": 2401.6666666666665,
+                "standard_deviation": 49.00680224893955,
+                "minimum": 1.0,
+                "maximum": 100.0,
+                "range": 99.0,
+                "first_quartile": 1.75,
+                "third_quartile": 27.25,
+                "interquartile_range": 25.5,
+            },
+        )
 
     def test_rejects_missing_or_non_numeric_columns(self):
         with self.assertRaisesRegex(ValueError, "Columns not found"):

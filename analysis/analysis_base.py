@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
 from typing import Any, Generic, Protocol, TypeVar, runtime_checkable
 
+from shared_utils.results import ResultsWriter
+
 ResultT = TypeVar("ResultT")
 ResultT_co = TypeVar("ResultT_co", covariant=True)
 
@@ -11,14 +13,14 @@ class ResultState(Protocol[ResultT_co]):
 
 @runtime_checkable
 class PlottingCapability(Protocol):
-    def plot(self) -> None: ...
+    def plot(self, writer: ResultsWriter | None = None) -> None: ...
 
     def show(self) -> None: ...
 
 
 @runtime_checkable
 class ReportingCapability(Protocol):
-    def report(self) -> None: ...
+    def report(self, writer: ResultsWriter | None = None) -> None: ...
 
 
 class Analysis(ABC, Generic[ResultT]):
@@ -32,14 +34,20 @@ class Analysis(ABC, Generic[ResultT]):
     def results(self) -> ResultT:
         return self._get_result_state().to_unmodifiable()
 
-    def run(self, *args: Any, **kwargs: Any) -> ResultT:
+    def run(self, *args: Any, writer: ResultsWriter | None = None, **kwargs: Any) -> ResultT:
         self.calculate(*args, **kwargs)
         plotting = self if isinstance(self, PlottingCapability) else None
         reporting = self if isinstance(self, ReportingCapability) else None
         if plotting is not None:
-            plotting.plot()
+            if writer is None:
+                plotting.plot()
+            else:
+                plotting.plot(writer=writer)
         if reporting is not None:
-            reporting.report()
-        if plotting is not None:
+            if writer is None:
+                reporting.report()
+            else:
+                reporting.report(writer=writer)
+        if plotting is not None and writer is None:
             plotting.show()
         return self.results

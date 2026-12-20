@@ -3,6 +3,7 @@ from dataclasses import asdict, dataclass
 import pandas as pd
 
 from analysis.analysis_base import Analysis, ResultState
+from shared_utils.results import ResultsWriter, json_safe
 
 
 @dataclass(frozen=True)
@@ -80,10 +81,17 @@ class UnivariateAnalysis(Analysis[UnivariateAnalysisResults]):
         )
         return self.results
 
-    def report(self) -> None:
+    def report(self, writer: ResultsWriter | None = None) -> None:
         results = self.results
         if results.mean is None:
             raise ValueError("calculate() must be called before reporting")
+
+        if writer is not None:
+            writer.write_json(
+                f"{self.column}_univariate_analysis",
+                json_safe(asdict(results)),
+            )
+            return
 
         print(f"Univariate analysis for {self.column}")
         for name, value in asdict(results).items():

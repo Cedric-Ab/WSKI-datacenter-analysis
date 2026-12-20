@@ -182,14 +182,16 @@ class MainTests(unittest.TestCase):
             self.assertAlmostEqual(energy_price_statistics["mean"], 0.3)
             self.assertAlmostEqual(gdp_statistics["mean"], 800 / 3)
 
-            with (output_root / "correlation_regression_results.json").open(encoding="utf-8") as report_file:
-                analysis_results = json.load(report_file)
-            merged_energy_result = analysis_results["merged_data"]["datacenters_vs_energy_price"]
+            with (output_root / "datacenters_vs_energy_price.json").open(encoding="utf-8") as report_file:
+                merged_energy_result = json.load(report_file)
             self.assertEqual(merged_energy_result["sample_size"], 2)
             self.assertEqual(merged_energy_result["axis_regression"]["estimator"], "theil_sen")
-            comparison_result = analysis_results["source_comparisons"]["energy_price"]
+            with (output_root / "energy_price_source_comparison.json").open(encoding="utf-8") as report_file:
+                comparison_result = json.load(report_file)
             self.assertEqual(comparison_result["sample_size"], 4)
             self.assertEqual(comparison_result["x_column"], "energy_price_bb")
+            self.assertEqual(comparison_result["y_column"], "energy_price_statista")
+            self.assertFalse((output_root / "correlation_regression_results.json").exists())
             self.assertTrue((output_root / "datacenters_vs_energy_price.png").is_file())
             self.assertTrue((output_root / "datacenters_vs_gdp.png").is_file())
             self.assertTrue((output_root / "energy_price_source_comparison.csv").is_file())
@@ -211,7 +213,10 @@ class MainTests(unittest.TestCase):
                 "datacenters_univariate_analysis.json",
                 "energy_price_univariate_analysis.json",
                 "gdp_univariate_analysis.json",
-                "correlation_regression_results.json",
+                "datacenters_vs_energy_price.json",
+                "datacenters_vs_gdp.json",
+                "energy_price_source_comparison.json",
+                "gdp_source_comparison.json",
                 "datacenters_vs_energy_price.png",
                 "datacenters_vs_gdp.png",
                 "energy_price_source_comparison.csv",
@@ -262,6 +267,30 @@ class MainTests(unittest.TestCase):
             second_manifest = json.loads((output_root / "manifest.json").read_text(encoding="utf-8"))
             self.assertNotEqual(second_manifest["run_id"], archived_run_id)
             self.assertEqual(archive_marker.read_text(encoding="utf-8"), "existing archive")
+
+    def test_analysis_report_failure_aborts_staged_bundle(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            existing_writer = main.FileResultsWriter(output_root)
+            existing_writer.write_json("existing", {"status": "unchanged"})
+            existing_writer.commit()
+            active_manifest = (output_root / "manifest.json").read_text(encoding="utf-8")
+            active_artifact = (output_root / "existing.json").read_text(encoding="utf-8")
+            writer = main.FileResultsWriter(output_root)
+            report_failure = RuntimeError("analysis report failed")
+
+            with (
+                patch("main.parse_datacenter.get_data", return_value=self.datacenters),
+                patch("main.parse_energy_prices.get_data", return_value=self.energy_prices),
+                patch("main.parse_gdp.get_data", return_value=self.gdp),
+                patch("main.bivariate.BivariateAnalysis.report", side_effect=report_failure),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "analysis report failed"):
+                    main.MainRunner(result_writer=writer).run()
+
+            self.assertEqual((output_root / "manifest.json").read_text(encoding="utf-8"), active_manifest)
+            self.assertEqual((output_root / "existing.json").read_text(encoding="utf-8"), active_artifact)
+            self.assertEqual(list(output_root.glob(".results-staging-*")), [])
 
     def test_main_delegates_to_runner(self):
         output_root = Path("custom-results")

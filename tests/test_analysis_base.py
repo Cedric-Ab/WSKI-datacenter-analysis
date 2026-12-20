@@ -101,6 +101,34 @@ class AnalysisBaseTests(unittest.TestCase):
         self.assertEqual(result, _ResultSnapshot(42))
         self.assertEqual(events, ["calculate", "plot", "report", "show"])
 
+    def test_run_forwards_writer_to_plot_and_report_without_showing_again(self):
+        events = []
+        writer = object()
+
+        class WriterAwareAnalysis(Analysis[_ResultSnapshot]):
+            def __init__(self):
+                self._state = _MutableResultState()
+
+            def _get_result_state(self):
+                return self._state
+
+            def calculate(self):
+                events.append("calculate")
+
+            def plot(self, writer=None):
+                events.append(("plot", writer))
+
+            def report(self, writer=None):
+                events.append(("report", writer))
+
+            def show(self):
+                events.append("show")
+
+        result = WriterAwareAnalysis().run(writer=writer)
+
+        self.assertEqual(result, _ResultSnapshot(None))
+        self.assertEqual(events, ["calculate", ("plot", writer), ("report", writer)])
+
     def test_run_supports_plotting_without_reporting(self):
         events = []
 

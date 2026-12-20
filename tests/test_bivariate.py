@@ -2,7 +2,7 @@ from dataclasses import FrozenInstanceError
 from contextlib import redirect_stdout
 from io import StringIO
 import math
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import unittest
 
 import pandas as pd
@@ -208,6 +208,46 @@ class BivariateTests(unittest.TestCase):
                 ),
             ),
         )
+
+    def test_plot_writes_png_and_closes_figure_when_given_writer(self):
+        data = pd.DataFrame({"x": [1, 2, 4], "y": [1, 3, 7]})
+        analysis = bivariate.BivariateAnalysis(data, "x", "y")
+        analysis.calculate()
+        writer = Mock()
+
+        with patch.object(bivariate.plt, "close", wraps=bivariate.plt.close) as close:
+            analysis.plot(writer=writer)
+
+        writer.write_matplotlib_png.assert_called_once()
+        self.assertEqual(writer.write_matplotlib_png.call_args.args[0], "x_vs_y")
+        figure = writer.write_matplotlib_png.call_args.args[1]
+        close.assert_called_once_with(figure)
+        self.assertFalse(bivariate.plt.fignum_exists(figure.number))
+
+    def test_report_writes_source_comparison_table_and_json(self):
+        data = pd.DataFrame({
+            "energy_price_bb": [0.2, 0.3, None, 0.5],
+            "energy_price_statista": [0.25, 0.35, 0.45, 0.55],
+        })
+        analysis = bivariate.BivariateAnalysis(
+            data,
+            "energy_price_bb",
+            "energy_price_statista",
+            output_name="energy_price_source_comparison",
+            source_comparison_dataframe=data,
+        )
+        analysis.calculate()
+        writer = Mock()
+
+        analysis.report(writer=writer)
+
+        writer.write_dataframe.assert_called_once_with("energy_price_source_comparison", data)
+        report_name, report = writer.write_json.call_args.args
+        self.assertEqual(report_name, "energy_price_source_comparison")
+        self.assertEqual(report["x_column"], "energy_price_bb")
+        self.assertEqual(report["y_column"], "energy_price_statista")
+        self.assertEqual(report["sample_size"], 3)
+        self.assertIn("axis_regression", report)
 
     def test_wrapper_uses_axis_coordinate_regression(self):
         data = pd.DataFrame({"x": [1, 10, 100], "y": [1, 2, 3]})
