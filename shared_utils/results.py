@@ -25,29 +25,44 @@ class ResultsManifest(TypedDict):
 class ResultsWriter(Protocol):
     output_root: Path
 
-    def __enter__(self) -> ResultsWriter: ...
+    def __enter__(self) -> ResultsWriter:
+        """Return this writer for use as a context manager."""
+        ...
 
-    def __exit__(self, exception_type, exception, traceback) -> bool | None: ...
+    def __exit__(self, exception_type, exception, traceback) -> bool | None:
+        """Commit staged artifacts on success or discard them when the context fails."""
+        ...
 
-    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path: ...
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
+        """Stage or display a DataFrame as a CSV."""
+        ...
 
-    def write_json(self, name: str, data: JsonValue) -> Path: ...
+    def write_json(self, name: str, data: JsonValue) -> None:
+        """Stage or display JSON-serializable data."""
+        ...
 
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> Path: ...
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        """Stage or display a Plotly figure as standalone HTML."""
+        ...
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> Path: ...
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+        """Stage or display a Matplotlib figure as a PNG."""
+        ...
 
-    def commit(self) -> Path: ...
+    def commit(self) -> None:
+        """Publish the staged results bundle."""
+        ...
 
-    def abort(self) -> None: ...
+    def abort(self) -> None:
+        """Discard staged artifacts without changing the active results bundle."""
+        ...
 
 
-class FileResultsWriter:
+class FileResultsWriter(ResultsWriter):
     MANIFEST_NAME: str = "manifest.json"
     DEFAULT_OUTPUT_ROOT: Path = Path("_results")
 
     def __init__(self, output_root: str | Path | None = None) -> None:
-        """Initialize a staged results bundle, defaulting to the ``_results`` directory."""
         self.output_root: Path = Path(output_root) if output_root is not None else self.DEFAULT_OUTPUT_ROOT
         self.output_root.mkdir(parents=True, exist_ok=True)
         self.run_id: str = self._create_run_id()
@@ -56,11 +71,9 @@ class FileResultsWriter:
         self._committed: bool = False
 
     def __enter__(self) -> FileResultsWriter:
-        """Return this writer for use as a context manager."""
         return self
 
     def __exit__(self, exception_type, exception, traceback) -> bool:
-        """Commit staged artifacts on success or discard them when the context fails."""
         if exception_type is None:
             if not self._committed:
                 self.commit()
@@ -82,32 +95,27 @@ class FileResultsWriter:
             manifest = json.load(input_file)
         return manifest
 
-    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path:
-        """Stage a DataFrame as a CSV and return its eventual output path."""
-        return self._write_artifact(name, ".csv", lambda path: dataframe.to_csv(path, index=False))
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
+        self._write_artifact(name, ".csv", lambda path: dataframe.to_csv(path, index=False))
 
-    def write_json(self, name: str, data: JsonValue) -> Path:
-        """Stage JSON-serializable data and return its eventual output path."""
-        return self._write_artifact(name, ".json", lambda path: self._json_write(path, data))
+    def write_json(self, name: str, data: JsonValue) -> None:
+        self._write_artifact(name, ".json", lambda path: self._json_write(path, data))
 
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> Path:
-        """Stage a standalone HTML export of a Plotly figure."""
-        return self._write_artifact(
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        self._write_artifact(
             name,
             ".html",
             lambda path: figure.write_html(path, full_html=True, include_plotlyjs=True),
         )
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> Path:
-        """Stage a Matplotlib figure as a PNG."""
-        return self._write_artifact(
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+        self._write_artifact(
             name,
             ".png",
             lambda path: figure.savefig(path, format="png", bbox_inches="tight"),
         )
 
-    def commit(self) -> Path:
-        """Publish the staged bundle and archive the previous managed bundle, if any."""
+    def commit(self) -> None:
         if self._committed:
             raise RuntimeError("This results bundle has already been committed")
 
@@ -129,10 +137,8 @@ class FileResultsWriter:
 
         self._committed = True
         self._remove_staging_dir()
-        return self.output_root
 
     def abort(self) -> None:
-        """Discard staged artifacts without changing the active results bundle."""
         if not self._committed and self._staging_dir.exists():
             self._remove_staging_dir()
 
@@ -207,7 +213,7 @@ class FileResultsWriter:
     def _write_artifact(
         self, name: str, extension: str,
         write: Callable[[Path], Any],
-    ) -> Path:
+    ) -> None:
         path = self._prepare_artifact(name, extension)
         try:
             write(path)
@@ -216,7 +222,6 @@ class FileResultsWriter:
                 path.unlink()
             raise
         self._artifacts.append(path.name)
-        return self.output_root / path.name
 
     @staticmethod
     def _validate_filename(name: object, extension: str) -> str:
@@ -301,7 +306,7 @@ class FileResultsWriter:
         return run_id
 
 
-class InteractiveResultsWriter:
+class InteractiveResultsWriter(ResultsWriter):
     """Display results interactively."""
     DIVIDER_THICK = "=" * 80
     DIVIDER_THIN = "-" * 80
@@ -321,38 +326,34 @@ class InteractiveResultsWriter:
         title = name.replace("_", " ").upper()
         print(f"{InteractiveResultsWriter.DIVIDER_THICK}\n{title}\n{InteractiveResultsWriter.DIVIDER_THIN}\n{content}\n")
 
-    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path:
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
         displayed_dataframe = dataframe.head(self.MAX_DISPLAY_ROWS)
         content = displayed_dataframe.to_string(index=False)
         omitted_rows = len(dataframe) - len(displayed_dataframe)
         if omitted_rows:
             content += f"\n... {omitted_rows} additional rows not shown"
         self._print_section(name, content)
-        return self.output_root / f"{name}.csv"
 
-    def write_json(self, name: str, data: JsonValue) -> Path:
+    def write_json(self, name: str, data: JsonValue) -> None:
         self._print_section(name, json.dumps(data, ensure_ascii=False, indent=2))
-        return self.output_root / f"{name}.json"
 
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> Path:
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
         figure.show()
-        return self.output_root / f"{name}.html"
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> Path:
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
         from matplotlib import pyplot
 
         figure.show()
         pyplot.show(block=True)
-        return self.output_root / f"{name}.png"
 
-    def commit(self) -> Path:
-        return self.output_root
+    def commit(self) -> None:
+        pass
 
     def abort(self) -> None:
         pass
 
 
-class CompositeResultsWriter:
+class CompositeResultsWriter(ResultsWriter):
     """Forward result output and lifecycle operations to multiple writers."""
 
     def __init__(self, writers: Iterable[ResultsWriter]) -> None:
@@ -390,25 +391,25 @@ class CompositeResultsWriter:
             self._active_writers = self.writers
             self.output_root = self.writers[0].output_root
 
-    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path:
-        paths = [writer.write_dataframe(name, dataframe) for writer in self._active_writers]
-        return paths[0]
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
+        for writer in self._active_writers:
+            writer.write_dataframe(name, dataframe)
 
-    def write_json(self, name: str, data: JsonValue) -> Path:
-        paths = [writer.write_json(name, data) for writer in self._active_writers]
-        return paths[0]
+    def write_json(self, name: str, data: JsonValue) -> None:
+        for writer in self._active_writers:
+            writer.write_json(name, data)
 
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> Path:
-        paths = [writer.write_plotly_html(name, figure) for writer in self._active_writers]
-        return paths[0]
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        for writer in self._active_writers:
+            writer.write_plotly_html(name, figure)
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> Path:
-        paths = [writer.write_matplotlib_png(name, figure) for writer in self._active_writers]
-        return paths[0]
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+        for writer in self._active_writers:
+            writer.write_matplotlib_png(name, figure)
 
-    def commit(self) -> Path:
-        paths = [writer.commit() for writer in self._active_writers]
-        return paths[0]
+    def commit(self) -> None:
+        for writer in self._active_writers:
+            writer.commit()
 
     def abort(self) -> None:
         for writer in reversed(self._active_writers):

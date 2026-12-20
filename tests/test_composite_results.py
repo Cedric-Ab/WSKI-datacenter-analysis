@@ -23,23 +23,18 @@ class _RecordingResultsWriter:
 
     def write_dataframe(self, name, dataframe):
         self.calls.append(("write_dataframe", name, dataframe))
-        return self.output_root / f"{name}.csv"
 
     def write_json(self, name, data):
         self.calls.append(("write_json", name, data))
-        return self.output_root / f"{name}.json"
 
     def write_plotly_html(self, name, figure):
         self.calls.append(("write_plotly_html", name, figure))
-        return self.output_root / f"{name}.html"
 
     def write_matplotlib_png(self, name, figure):
         self.calls.append(("write_matplotlib_png", name, figure))
-        return self.output_root / f"{name}.png"
 
     def commit(self):
         self.calls.append(("commit",))
-        return self.output_root
 
     def abort(self):
         self.calls.append(("abort",))
@@ -54,14 +49,11 @@ class CompositeResultsWriterTests(unittest.TestCase):
         plotly_figure = object()
         matplotlib_figure = object()
 
-        self.assertEqual(writer.write_dataframe("table", dataframe), Path("first/table.csv"))
-        self.assertEqual(writer.write_json("report", {"count": 1}), Path("first/report.json"))
-        self.assertEqual(writer.write_plotly_html("map", plotly_figure), Path("first/map.html"))
-        self.assertEqual(
-            writer.write_matplotlib_png("analysis", matplotlib_figure),
-            Path("first/analysis.png"),
-        )
-        self.assertEqual(writer.commit(), Path("first"))
+        self.assertIsNone(writer.write_dataframe("table", dataframe))
+        self.assertIsNone(writer.write_json("report", {"count": 1}))
+        self.assertIsNone(writer.write_plotly_html("map", plotly_figure))
+        self.assertIsNone(writer.write_matplotlib_png("analysis", matplotlib_figure))
+        self.assertIsNone(writer.commit())
         writer.abort()
 
         self.assertEqual(first_writer.calls, second_writer.calls)

@@ -53,14 +53,18 @@ class FileResultsWriterTests(unittest.TestCase):
             table = _DataFrameStub("country,value\nA,1\nB,2\n")
             plot = _PlotlyFigureStub()
             matplotlib_figure = _MatplotlibFigureStub()
+            csv_path = output_root / "table.csv"
+            json_path = output_root / "report.json"
+            html_path = output_root / "map.html"
+            png_path = output_root / "analysis.png"
 
-            csv_path = writer.write_dataframe("table", table)
-            json_path = writer.write_json("report", {"count": 2, "excluded": ["C"]})
-            html_path = writer.write_plotly_html("map", plot)
-            png_path = writer.write_matplotlib_png("analysis", matplotlib_figure)
+            self.assertIsNone(writer.write_dataframe("table", table))
+            self.assertIsNone(writer.write_json("report", {"count": 2, "excluded": ["C"]}))
+            self.assertIsNone(writer.write_plotly_html("map", plot))
+            self.assertIsNone(writer.write_matplotlib_png("analysis", matplotlib_figure))
 
             self.assertFalse(csv_path.exists())
-            self.assertEqual(writer.commit(), output_root)
+            self.assertIsNone(writer.commit())
 
             self.assertEqual(csv_path.read_text(encoding="utf-8"), table.content)
             with json_path.open(encoding="utf-8") as report_file:

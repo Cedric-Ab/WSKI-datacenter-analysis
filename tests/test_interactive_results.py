@@ -1,7 +1,6 @@
 import io
 import unittest
 from contextlib import redirect_stdout
-from pathlib import Path
 from unittest.mock import patch
 
 from shared_utils.results import InteractiveResultsWriter
@@ -42,8 +41,8 @@ class InteractiveResultsWriterTests(unittest.TestCase):
 
         with redirect_stdout(output):
             with writer as results:
-                dataframe_path = results.write_dataframe("table", dataframe)
-                json_path = results.write_json("report", {"count": 1, "country": "Åland"})
+                self.assertIsNone(results.write_dataframe("table", dataframe))
+                self.assertIsNone(results.write_json("report", {"count": 1, "country": "Åland"}))
 
         self.assertEqual(
             output.getvalue(),
@@ -54,11 +53,7 @@ class InteractiveResultsWriterTests(unittest.TestCase):
         )
         self.assertFalse(dataframe.index_argument)
         self.assertEqual(dataframe.head_argument, writer.MAX_DISPLAY_ROWS)
-        self.assertEqual(dataframe_path, Path("table.csv"))
-        self.assertEqual(json_path, Path("report.json"))
-        self.assertFalse(dataframe_path.exists())
-        self.assertFalse(json_path.exists())
-        self.assertEqual(writer.commit(), Path("."))
+        self.assertIsNone(writer.commit())
 
     def test_truncates_tables_after_the_display_row_limit(self):
         writer = InteractiveResultsWriter()
@@ -80,17 +75,13 @@ class InteractiveResultsWriterTests(unittest.TestCase):
         plotly_figure = _FigureStub()
         matplotlib_figure = _FigureStub()
 
-        plotly_path = writer.write_plotly_html("map", plotly_figure)
+        self.assertIsNone(writer.write_plotly_html("map", plotly_figure))
         with patch("matplotlib.pyplot.show") as show_matplotlib:
-            matplotlib_path = writer.write_matplotlib_png("analysis", matplotlib_figure)
+            self.assertIsNone(writer.write_matplotlib_png("analysis", matplotlib_figure))
 
         self.assertTrue(plotly_figure.shown)
         self.assertTrue(matplotlib_figure.shown)
         show_matplotlib.assert_called_once_with(block=True)
-        self.assertEqual(plotly_path, Path("map.html"))
-        self.assertEqual(matplotlib_path, Path("analysis.png"))
-        self.assertFalse(plotly_path.exists())
-        self.assertFalse(matplotlib_path.exists())
 
 
 if __name__ == "__main__":
