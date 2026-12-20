@@ -6,7 +6,7 @@ import pandas as pd
 import parsing.parse_datacenter as parse_datacenter
 import parsing.parse_energy_prices as parse_energy_prices
 import parsing.parse_gdp as parse_gdp
-from shared_utils.html_table import parse_html_table_rows
+from parsing.html_table_parser import parse_html_table_rows
 
 
 class HtmlParserTests(unittest.TestCase):

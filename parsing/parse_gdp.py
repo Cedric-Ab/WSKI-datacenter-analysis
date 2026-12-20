@@ -5,7 +5,7 @@ import pandas as pd
 from analysis import bivariate
 from shared_utils import country_codes
 from shared_utils.df_utils import check_country_names, merge_outer
-from shared_utils.html_table import parse_html_table_rows
+from parsing.html_table_parser import parse_html_table_rows
 
 path_raw_data_kaggle = "kaggle-Countries_by_gdp.csv"
 path_raw_data_worldbank = "worldbank-API_NY.GDP.MKTP.CD_DS2_en_excel_v2_255534.xls"
