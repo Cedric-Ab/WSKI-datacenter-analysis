@@ -133,19 +133,19 @@ class MainRunner:
         )
 
     def run(self) -> None:
-        datacenters = parse_datacenter.get_data()
-        energy_prices = parse_energy_prices.get_data()
-        gdp = parse_gdp.get_data()
-
-        dataset_builder = CountryDatasetBuilder(
-            df_datacenters=datacenters,
-            df_energy_prices=energy_prices,
-            df_gdp=gdp,
-        )
-        merged_data = dataset_builder.build()
-        exclusion_report = dataset_builder.get_exclusion_report()
-
         with self.result_writer as results:
+            datacenters = parse_datacenter.get_data()
+            energy_prices = parse_energy_prices.get_data()
+            gdp = parse_gdp.get_data()
+
+            dataset_builder = CountryDatasetBuilder(
+                df_datacenters=datacenters,
+                df_energy_prices=energy_prices,
+                df_gdp=gdp,
+            )
+            merged_data = dataset_builder.build()
+            exclusion_report = dataset_builder.get_exclusion_report()
+
             results.write_dataframe("datacenters", datacenters)
             results.write_dataframe("energy_prices", energy_prices)
             results.write_dataframe("gdp", gdp)

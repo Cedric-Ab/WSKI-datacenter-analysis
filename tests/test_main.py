@@ -54,6 +54,40 @@ class MainTests(unittest.TestCase):
             "gdp_worldometers": [120, 220, 320, 420],
         })
 
+    def test_preprocessing_failures_abort_writer_and_preserve_active_results(self):
+        for failure_location in ("parsing", "dataset construction"):
+            with self.subTest(failure_location=failure_location), tempfile.TemporaryDirectory() as temporary_directory:
+                output_root = Path(temporary_directory) / "results"
+                existing_writer = main.FileResultsWriter(output_root)
+                existing_writer.write_json("existing", {"status": "unchanged"})
+                existing_writer.commit()
+                active_manifest = (output_root / "manifest.json").read_text(encoding="utf-8")
+                active_artifact = (output_root / "existing.json").read_text(encoding="utf-8")
+                result_writer = main.FileResultsWriter(output_root)
+
+                parse_failure = RuntimeError("parse failed")
+                build_failure = RuntimeError("build failed")
+                with (
+                    patch(
+                        "main.parse_datacenter.get_data",
+                        side_effect=parse_failure if failure_location == "parsing" else None,
+                        return_value=self.datacenters,
+                    ),
+                    patch("main.parse_energy_prices.get_data", return_value=self.energy_prices),
+                    patch("main.parse_gdp.get_data", return_value=self.gdp),
+                    patch(
+                        "main.CountryDatasetBuilder.build",
+                        side_effect=build_failure if failure_location == "dataset construction" else None,
+                    ),
+                ):
+                    expected_error = parse_failure if failure_location == "parsing" else build_failure
+                    with self.assertRaisesRegex(RuntimeError, expected_error.args[0]):
+                        main.MainRunner(result_writer=result_writer).run()
+
+                self.assertEqual((output_root / "manifest.json").read_text(encoding="utf-8"), active_manifest)
+                self.assertEqual((output_root / "existing.json").read_text(encoding="utf-8"), active_artifact)
+                self.assertEqual(list(output_root.glob(".results-staging-*")), [])
+
     def test_main_exports_sources_merged_data_and_exclusion_audit(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_root = Path(temporary_directory) / "results"

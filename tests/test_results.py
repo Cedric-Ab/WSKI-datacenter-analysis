@@ -46,6 +46,19 @@ class FileResultsWriterTests(unittest.TestCase):
     def test_default_output_root_is_visible_results_directory(self):
         self.assertEqual(FileResultsWriter.DEFAULT_OUTPUT_ROOT, Path("_results"))
 
+    def test_defers_staging_directory_creation_until_first_artifact(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            writer = FileResultsWriter(output_root)
+
+            self.assertEqual(list(output_root.glob(".results-staging-*")), [])
+
+            writer.write_json("report", {"count": 1})
+            self.assertEqual(len(list(output_root.glob(".results-staging-*"))), 1)
+
+            writer.abort()
+            self.assertEqual(list(output_root.glob(".results-staging-*")), [])
+
     def test_writes_supported_artifacts_and_manifest_to_custom_root(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_root = Path(temporary_directory) / "exports"

@@ -70,7 +70,7 @@ class FileResultsWriter(ResultsWriter):
         self.output_root: Path = Path(output_root) if output_root is not None else self.DEFAULT_OUTPUT_ROOT
         self.output_root.mkdir(parents=True, exist_ok=True)
         self.run_id: str = self._create_run_id()
-        self._staging_dir: Path = Path(tempfile.mkdtemp(prefix=".results-staging-", dir=self.output_root))
+        self._staging_dir: Path | None = None
         self._artifacts: list[str] = []
         self._committed: bool = False
 
@@ -143,16 +143,22 @@ class FileResultsWriter(ResultsWriter):
         self._remove_staging_dir()
 
     def abort(self) -> None:
-        if not self._committed and self._staging_dir.exists():
+        if not self._committed and self._staging_dir is not None and self._staging_dir.exists():
             self._remove_staging_dir()
 
     def _remove_staging_dir(self) -> None:
-        shutil.rmtree(self._staging_dir, ignore_errors=True)
+        if self._staging_dir is not None:
+            shutil.rmtree(self._staging_dir, ignore_errors=True)
+
+    def _ensure_staging_dir(self) -> Path:
+        if self._staging_dir is None:
+            self._staging_dir = Path(tempfile.mkdtemp(prefix=".results-staging-", dir=self.output_root))
+        return self._staging_dir
 
     def _write_manifest(self) -> None:
         # Schema: {"run_id": "<run ID>", "artifacts": ["<managed filename>", ...]}.
         manifest = {"run_id": self.run_id, "artifacts": list(self._artifacts)}
-        manifest_path = self._staging_dir / self.MANIFEST_NAME
+        manifest_path = self._ensure_staging_dir() / self.MANIFEST_NAME
         self._json_write(manifest_path, manifest)
 
     def _validate_output_destinations(self, previous_manifest: ResultsManifest | None) -> None:
@@ -178,13 +184,14 @@ class FileResultsWriter(ResultsWriter):
             moved_previous_files.append((archived, source))
 
     def _promote_staged_bundle(self, promoted_files: list[Path]) -> None:
+        staging_dir = self._ensure_staging_dir()
         for artifact in self._artifacts:
-            source = self._staging_dir / artifact
+            source = staging_dir / artifact
             destination = self.output_root / artifact
             source.replace(destination)
             promoted_files.append(destination)
 
-        staged_manifest = self._staging_dir / self.MANIFEST_NAME
+        staged_manifest = staging_dir / self.MANIFEST_NAME
         manifest_destination = self.output_root / self.MANIFEST_NAME
         staged_manifest.replace(manifest_destination)
         promoted_files.append(manifest_destination)
@@ -212,7 +219,7 @@ class FileResultsWriter(ResultsWriter):
             raise ValueError(f"{self.MANIFEST_NAME} is reserved for the bundle manifest")
         if any(filename.casefold() == artifact.casefold() for artifact in self._artifacts):
             raise ValueError(f"Duplicate artifact name: {filename}")
-        return self._staging_dir / filename
+        return self._ensure_staging_dir() / filename
 
     def _write_artifact(
         self, name: str, extension: str,
