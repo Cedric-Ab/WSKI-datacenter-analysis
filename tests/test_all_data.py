@@ -128,6 +128,54 @@ class AllDataTests(unittest.TestCase):
 
         self.assertEqual(excluded, ["Italy"])
 
+    def test_builds_merge_report_with_all_missing_fields_and_datacenter_presence(self):
+        datacenters = pd.concat([
+            self.datacenters,
+            pd.DataFrame({
+                "country_code": ["IT", "ES"],
+                "country": ["Italy", "Spain"],
+                "datacenters": [3, 0],
+            }),
+        ], ignore_index=True)
+        energy_prices = self.energy_prices.copy()
+        energy_prices.loc[energy_prices["country_code"] == "IT", "energy_price"] = None
+        gdp = self.gdp.copy()
+        gdp.loc[gdp["country_code"] == "IT", "gdp"] = None
+
+        report = all_data.AllDataMerger(
+            datacenters,
+            energy_prices,
+            gdp,
+        ).get_merge_report()
+
+        self.assertEqual(report["required_fields"], ["energy_price", "gdp"])
+        self.assertEqual(report["missing_required_fields"], {
+            "energy_price": {"count": 2, "countries": ["Italy", "Portugal"]},
+            "gdp": {"count": 2, "countries": ["Spain", "Italy"]},
+        })
+        self.assertEqual(report["excluded_country_count"], 3)
+        self.assertEqual(report["excluded_countries"], [
+            {
+                "country": "Italy",
+                "missing_fields": ["energy_price", "gdp"],
+                "has_datacenters": True,
+            },
+            {
+                "country": "Portugal",
+                "missing_fields": ["energy_price"],
+                "has_datacenters": False,
+            },
+            {
+                "country": "Spain",
+                "missing_fields": ["gdp"],
+                "has_datacenters": False,
+            },
+        ])
+        self.assertEqual(report["excluded_countries_with_datacenters"], {
+            "count": 1,
+            "countries": ["Italy"],
+        })
+
     def test_rejects_missing_country_codes(self):
         datacenters = self.datacenters.copy()
         datacenters.loc[0, "country_code"] = None
