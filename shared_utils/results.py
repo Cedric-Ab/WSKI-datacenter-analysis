@@ -298,3 +298,54 @@ class FileResultsWriter:
             run_id = f"{timestamp}-{suffix}"
             suffix += 1
         return run_id
+
+
+class InteractiveResultsWriter:
+    """Display results interactively."""
+    DIVIDER_THICK = "=" * 80
+    DIVIDER_THIN = "-" * 80
+    MAX_DISPLAY_ROWS = 10
+
+    def __init__(self) -> None:
+        self.output_root = Path(".")
+
+    def __enter__(self) -> InteractiveResultsWriter:
+        return self
+
+    def __exit__(self, exception_type, exception, traceback) -> bool:
+        return False
+
+    @staticmethod
+    def _print_section(name: str, content: str) -> None:
+        title = name.replace("_", " ").upper()
+        print(f"{InteractiveResultsWriter.DIVIDER_THICK}\n{title}\n{InteractiveResultsWriter.DIVIDER_THIN}\n{content}\n")
+
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path:
+        displayed_dataframe = dataframe.head(self.MAX_DISPLAY_ROWS)
+        content = displayed_dataframe.to_string(index=False)
+        omitted_rows = len(dataframe) - len(displayed_dataframe)
+        if omitted_rows:
+            content += f"\n... {omitted_rows} additional rows not shown"
+        self._print_section(name, content)
+        return self.output_root / f"{name}.csv"
+
+    def write_json(self, name: str, data: JsonValue) -> Path:
+        self._print_section(name, json.dumps(data, ensure_ascii=False, indent=2))
+        return self.output_root / f"{name}.json"
+
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> Path:
+        figure.show()
+        return self.output_root / f"{name}.html"
+
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> Path:
+        from matplotlib import pyplot
+
+        figure.show()
+        pyplot.show(block=True)
+        return self.output_root / f"{name}.png"
+
+    def commit(self) -> Path:
+        return self.output_root
+
+    def abort(self) -> None:
+        pass
