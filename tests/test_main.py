@@ -203,6 +203,10 @@ class MainTests(unittest.TestCase):
                 patch("main.datacenter_choropleth.create_datacenter_choropleth", return_value=datacenter_map),
                 patch("main.energy_price_choropleth.create_energy_price_choropleth", return_value=energy_price_map),
                 patch("main.gdp_choropleth.create_gdp_choropleth", return_value=gdp_map),
+                patch("main.InteractiveResultsWriter.write_dataframe"),
+                patch("main.InteractiveResultsWriter.write_json"),
+                patch("main.InteractiveResultsWriter.write_plotly_html"),
+                patch("main.InteractiveResultsWriter.write_matplotlib_png"),
                 warnings.catch_warnings(),
             ):
                 warnings.simplefilter("ignore")
@@ -221,13 +225,19 @@ class MainTests(unittest.TestCase):
     def test_main_delegates_to_runner(self):
         output_root = Path("custom-results")
         with (
-            patch("main.FileResultsWriter") as writer_class,
+            patch("main.FileResultsWriter") as file_writer_class,
+            patch("main.InteractiveResultsWriter") as interactive_writer_class,
+            patch("main.CompositeResultsWriter") as composite_writer_class,
             patch("main.MainRunner") as runner_class,
         ):
             result = main.main(output_root=output_root)
 
-        writer_class.assert_called_once_with(output_root=output_root)
-        runner_class.assert_called_once_with(result_writer=writer_class.return_value)
+        file_writer_class.assert_called_once_with(output_root=output_root)
+        interactive_writer_class.assert_called_once_with()
+        composite_writer_class.assert_called_once_with(
+            (file_writer_class.return_value, interactive_writer_class.return_value),
+        )
+        runner_class.assert_called_once_with(result_writer=composite_writer_class.return_value)
         runner_class.return_value.run.assert_called_once_with()
         self.assertEqual(result, runner_class.return_value.run.return_value)
 

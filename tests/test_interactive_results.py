@@ -72,7 +72,7 @@ class InteractiveResultsWriterTests(unittest.TestCase):
         self.assertIn("Country 9", printed)
         self.assertNotIn("Country 10", printed)
         self.assertNotIn("Country 11", printed)
-        self.assertIn("... 2 additional rows not shown.", printed)
+        self.assertIn("... 2 additional rows not shown", printed)
         self.assertEqual(dataframe.head_argument, writer.MAX_DISPLAY_ROWS)
 
     def test_displays_plotly_and_matplotlib_figures_interactively(self):

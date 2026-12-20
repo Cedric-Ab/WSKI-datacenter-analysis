@@ -13,17 +13,17 @@ from dataclasses import asdict
 from numbers import Integral, Real
 
 from analysis import bivariate
-from analysis.country_dataset import CountryDatasetBuilder
 from analysis import descriptive_statistics
-from parsing import parse_datacenter
-from parsing import parse_energy_prices
-from parsing import parse_gdp
-from shared_utils.results import FileResultsWriter, ResultsWriter
 from analysis.choropleth import (
     datacenter_choropleth,
     energy_price_choropleth,
     gdp_choropleth,
 )
+from analysis.country_dataset import CountryDatasetBuilder
+from parsing import parse_datacenter
+from parsing import parse_energy_prices
+from parsing import parse_gdp
+from shared_utils.results import ResultsWriter, InteractiveResultsWriter, FileResultsWriter, CompositeResultsWriter
 
 
 class MainRunner:
@@ -172,7 +172,10 @@ class MainRunner:
 
 def main(result_writer: ResultsWriter | None = None, output_root=None):
     def create_default_result_writer():
-        return FileResultsWriter(output_root=output_root)
+        return CompositeResultsWriter((
+            FileResultsWriter(output_root=output_root),
+            InteractiveResultsWriter(),
+        ))
 
     result_writer: ResultsWriter = (
         result_writer if result_writer is not None else create_default_result_writer()

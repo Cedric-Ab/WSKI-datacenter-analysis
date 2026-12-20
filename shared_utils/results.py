@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeGuard, TypedDict
@@ -349,3 +350,66 @@ class InteractiveResultsWriter:
 
     def abort(self) -> None:
         pass
+
+
+class CompositeResultsWriter:
+    """Forward result output and lifecycle operations to multiple writers."""
+
+    def __init__(self, writers: Iterable[ResultsWriter]) -> None:
+        self.writers = tuple(writers)
+        if not self.writers:
+            raise ValueError("A composite results writer requires at least one writer")
+        self.output_root = self.writers[0].output_root
+        self._active_writers = self.writers
+        self._exit_stack: ExitStack | None = None
+
+    def __enter__(self) -> CompositeResultsWriter:
+        if self._exit_stack is not None:
+            raise RuntimeError("This composite results writer is already active")
+        exit_stack = ExitStack()
+        try:
+            self._active_writers = tuple(
+                exit_stack.enter_context(writer) for writer in self.writers
+            )
+        except BaseException as exception:
+            exit_stack.__exit__(type(exception), exception, exception.__traceback__)
+            self._active_writers = self.writers
+            raise
+        self._exit_stack = exit_stack
+        self.output_root = self._active_writers[0].output_root
+        return self
+
+    def __exit__(self, exception_type, exception, traceback) -> bool:
+        if self._exit_stack is None:
+            return False
+        exit_stack = self._exit_stack
+        self._exit_stack = None
+        try:
+            return exit_stack.__exit__(exception_type, exception, traceback)
+        finally:
+            self._active_writers = self.writers
+            self.output_root = self.writers[0].output_root
+
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path:
+        paths = [writer.write_dataframe(name, dataframe) for writer in self._active_writers]
+        return paths[0]
+
+    def write_json(self, name: str, data: JsonValue) -> Path:
+        paths = [writer.write_json(name, data) for writer in self._active_writers]
+        return paths[0]
+
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> Path:
+        paths = [writer.write_plotly_html(name, figure) for writer in self._active_writers]
+        return paths[0]
+
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> Path:
+        paths = [writer.write_matplotlib_png(name, figure) for writer in self._active_writers]
+        return paths[0]
+
+    def commit(self) -> Path:
+        paths = [writer.commit() for writer in self._active_writers]
+        return paths[0]
+
+    def abort(self) -> None:
+        for writer in reversed(self._active_writers):
+            writer.abort()
