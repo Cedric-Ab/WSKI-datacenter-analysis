@@ -256,8 +256,8 @@ class FileResultsWriter(ResultsWriter):
             raise ValueError("Artifact names must be non-empty strings")
         filename = name.strip()
         if (
-            not FileResultsWriter._is_safe_path_component(filename)
-            or filename.endswith((".", " "))
+                not FileResultsWriter._is_safe_path_component(filename)
+                or filename.endswith((".", " "))
         ):
             raise ValueError("Artifacts must be written directly in the output root")
         suffix = Path(filename).suffix.casefold()
@@ -284,13 +284,13 @@ class FileResultsWriter(ResultsWriter):
             return False
         path = PurePosixPath(value)
         return (
-            not path.is_absolute()
-            and bool(path.parts)
-            and path.as_posix() == value
-            and all(
-                cls._is_safe_path_component(part) and not part.endswith((".", " "))
+                not path.is_absolute()
+                and bool(path.parts)
+                and path.as_posix() == value
+                and all(
+            cls._is_safe_path_component(part) and not part.endswith((".", " "))
                 for part in path.parts
-            )
+        )
         )
 
     @classmethod
@@ -351,6 +351,53 @@ class FileResultsWriter(ResultsWriter):
         return run_id
 
 
+class NameReportingResultsWriter(ResultsWriter):
+    """Display the exact artifact names supplied to this writer."""
+
+    publishes_durable_state: bool = False
+
+    def __init__(self) -> None:
+        self._names: list[str] = []
+        self._committed = False
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return tuple(self._names)
+
+    def __enter__(self) -> NameReportingResultsWriter:
+        return self
+
+    def __exit__(self, exception_type, exception, traceback) -> bool:
+        if exception_type is None:
+            self.commit()
+        else:
+            self.abort()
+        return False
+
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
+        self._names.append(name)
+
+    def write_json(self, name: str, data: JsonValue) -> None:
+        self._names.append(name)
+
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        self._names.append(name)
+
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+        self._names.append(name)
+
+    def commit(self) -> None:
+        if self._committed:
+            return
+        for name in self._names:
+            print(name)
+        self._committed = True
+
+    def abort(self) -> None:
+        if not self._committed:
+            self._names.clear()
+
+
 class InteractiveResultsWriter(ResultsWriter):
     """Display results interactively."""
     publishes_durable_state: bool = False
@@ -369,7 +416,9 @@ class InteractiveResultsWriter(ResultsWriter):
         group, separator, artifact_name = name.partition(".")
         title_parts = (group, artifact_name) if separator else (name,)
         title = "\n".join(part.replace("_", " ").upper() for part in title_parts)
-        print(f"{InteractiveResultsWriter.DIVIDER_THICK}\n{title}\n{InteractiveResultsWriter.DIVIDER_THIN}\n{content}\n")
+        print(
+            f"{InteractiveResultsWriter.DIVIDER_THICK}\n{title}\n{InteractiveResultsWriter.DIVIDER_THIN}\n{content}\n",
+        )
 
     def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
         displayed_dataframe = dataframe.head(self.MAX_DISPLAY_ROWS)
@@ -459,7 +508,9 @@ class CompositeResultsWriter(ResultsWriter):
             writer.write_matplotlib_png(name, figure)
 
     def commit(self) -> None:
-        for writer in self._active_writers:
+        for writer in [w for w in self._active_writers if w.publishes_durable_state]:
+            writer.commit()
+        for writer in [w for w in self._active_writers if not w.publishes_durable_state]:
             writer.commit()
 
     def abort(self) -> None:

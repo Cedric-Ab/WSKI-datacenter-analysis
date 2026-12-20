@@ -24,6 +24,7 @@ from shared_utils.results import (
     CompositeResultsWriter,
     FileResultsWriter,
     InteractiveResultsWriter,
+    NameReportingResultsWriter,
     ResultsWriter,
 )
 
@@ -97,6 +98,7 @@ def main(result_writer: ResultsWriter | None = None, output_root=None) -> None:
         return CompositeResultsWriter((
             FileResultsWriter(output_root=output_root),
             InteractiveResultsWriter(),
+            NameReportingResultsWriter(),
         ))
 
     result_writer: ResultsWriter = (

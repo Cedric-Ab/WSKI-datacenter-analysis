@@ -285,6 +285,7 @@ class MainTests(unittest.TestCase):
         output_root = Path("custom-results")
         with (
             patch("main.FileResultsWriter") as file_writer_class,
+            patch("main.NameReportingResultsWriter") as name_writer_class,
             patch("main.InteractiveResultsWriter") as interactive_writer_class,
             patch("main.CompositeResultsWriter") as composite_writer_class,
             patch("main.MainRunner") as runner_class,
@@ -292,9 +293,14 @@ class MainTests(unittest.TestCase):
             result = main.main(output_root=output_root)
 
         file_writer_class.assert_called_once_with(output_root=output_root)
+        name_writer_class.assert_called_once_with()
         interactive_writer_class.assert_called_once_with()
         composite_writer_class.assert_called_once_with(
-            (file_writer_class.return_value, interactive_writer_class.return_value),
+            (
+                name_writer_class.return_value,
+                file_writer_class.return_value,
+                interactive_writer_class.return_value,
+            ),
         )
         runner_class.assert_called_once_with(result_writer=composite_writer_class.return_value)
         runner_class.return_value.run.assert_called_once_with()
