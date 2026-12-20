@@ -57,7 +57,7 @@ class MainTests(unittest.TestCase):
     def test_main_exports_sources_merged_data_and_exclusion_audit(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_root = Path(temporary_directory) / "results"
-            result_writer = main.ResultsWriter(output_root)
+            result_writer = main.FileResultsWriter(output_root)
             datacenter_map = _PlotlyFigureStub("datacenter")
             energy_price_map = _PlotlyFigureStub("energy_price")
             gdp_map = _PlotlyFigureStub("gdp")
@@ -80,7 +80,7 @@ class MainTests(unittest.TestCase):
                     return_value=gdp_map,
                 ) as create_gdp_map,
                 patch("main.bivariate.plt.show") as show_plot,
-                patch("main.ResultsWriter", side_effect=AssertionError("unexpected writer construction")) as create_writer,
+                patch("main.FileResultsWriter", side_effect=AssertionError("unexpected writer construction")) as create_writer,
                 warnings.catch_warnings(),
             ):
                 warnings.simplefilter("ignore")
@@ -206,7 +206,7 @@ class MainTests(unittest.TestCase):
                 warnings.catch_warnings(),
             ):
                 warnings.simplefilter("ignore")
-                second_result = main.MainRunner(output_root=output_root).run()
+                second_result = main.main(output_root=output_root)
 
             self.assertEqual(second_result, output_root)
             archived_bundle = output_root / archived_run_id
@@ -220,10 +220,27 @@ class MainTests(unittest.TestCase):
 
     def test_main_delegates_to_runner(self):
         output_root = Path("custom-results")
-        with patch("main.MainRunner") as runner_class:
+        with (
+            patch("main.FileResultsWriter") as writer_class,
+            patch("main.MainRunner") as runner_class,
+        ):
             result = main.main(output_root=output_root)
 
-        runner_class.assert_called_once_with(output_root=output_root)
+        writer_class.assert_called_once_with(output_root=output_root)
+        runner_class.assert_called_once_with(result_writer=writer_class.return_value)
+        runner_class.return_value.run.assert_called_once_with()
+        self.assertEqual(result, runner_class.return_value.run.return_value)
+
+    def test_main_passes_injected_result_writer_to_runner(self):
+        result_writer = object()
+        with (
+            patch("main.FileResultsWriter") as writer_class,
+            patch("main.MainRunner") as runner_class,
+        ):
+            result = main.main(result_writer=result_writer)
+
+        writer_class.assert_not_called()
+        runner_class.assert_called_once_with(result_writer=result_writer)
         runner_class.return_value.run.assert_called_once_with()
         self.assertEqual(result, runner_class.return_value.run.return_value)
 

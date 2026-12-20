@@ -6,7 +6,7 @@ import tempfile
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeAlias, TypeGuard, TypedDict, Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeGuard, TypedDict
 
 if TYPE_CHECKING:
     import matplotlib.figure
@@ -21,7 +21,27 @@ class ResultsManifest(TypedDict):
     artifacts: list[str]
 
 
-class ResultsWriter:
+class ResultsWriter(Protocol):
+    output_root: Path
+
+    def __enter__(self) -> ResultsWriter: ...
+
+    def __exit__(self, exception_type, exception, traceback) -> bool | None: ...
+
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path: ...
+
+    def write_json(self, name: str, data: JsonValue) -> Path: ...
+
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> Path: ...
+
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> Path: ...
+
+    def commit(self) -> Path: ...
+
+    def abort(self) -> None: ...
+
+
+class FileResultsWriter:
     MANIFEST_NAME: str = "manifest.json"
     DEFAULT_OUTPUT_ROOT: Path = Path("_results")
 
@@ -34,7 +54,7 @@ class ResultsWriter:
         self._artifacts: list[str] = []
         self._committed: bool = False
 
-    def __enter__(self) -> ResultsWriter:
+    def __enter__(self) -> FileResultsWriter:
         """Return this writer for use as a context manager."""
         return self
 
@@ -64,10 +84,6 @@ class ResultsWriter:
     def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path:
         """Stage a DataFrame as a CSV and return its eventual output path."""
         return self._write_artifact(name, ".csv", lambda path: dataframe.to_csv(path, index=False))
-
-    def write_csv(self, name: str, dataframe: pandas.DataFrame) -> Path:
-        """Stage a DataFrame as a CSV using the ``write_dataframe`` interface."""
-        return self.write_dataframe(name, dataframe)
 
     def write_json(self, name: str, data: JsonValue) -> Path:
         """Stage JSON-serializable data and return its eventual output path."""
@@ -206,7 +222,7 @@ class ResultsWriter:
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Artifact names must be non-empty strings")
         filename = name.strip()
-        if not ResultsWriter._is_safe_path_component(filename) or filename.endswith((".", " ")):
+        if not FileResultsWriter._is_safe_path_component(filename) or filename.endswith((".", " ")):
             raise ValueError("Artifacts must be written directly in the output root")
         suffix = Path(filename).suffix
         if suffix:

@@ -18,7 +18,7 @@ from analysis import descriptive_statistics
 from parsing import parse_datacenter
 from parsing import parse_energy_prices
 from parsing import parse_gdp
-from shared_utils.results import ResultsWriter
+from shared_utils.results import FileResultsWriter, ResultsWriter
 from analysis.choropleth import (
     datacenter_choropleth,
     energy_price_choropleth,
@@ -27,8 +27,8 @@ from analysis.choropleth import (
 
 
 class MainRunner:
-    def __init__(self, result_writer=None, output_root=None):
-        self.result_writer = result_writer or ResultsWriter(output_root=output_root)
+    def __init__(self, result_writer: ResultsWriter):
+        self.result_writer: ResultsWriter = result_writer
 
     @staticmethod
     def _json_safe(value):
@@ -151,6 +151,7 @@ class MainRunner:
             results.write_dataframe("gdp", gdp)
             results.write_dataframe("merged_data", merged_data)
             results.write_json("merge_report", exclusion_report)
+
             results.write_json(
                 "descriptive_statistics",
                 self._json_safe(descriptive_statistics.calculate_statistics(merged_data)),
@@ -169,8 +170,14 @@ class MainRunner:
         return results.output_root
 
 
-def main(output_root=None):
-    return MainRunner(output_root=output_root).run()
+def main(result_writer: ResultsWriter | None = None, output_root=None):
+    def create_default_result_writer():
+        return FileResultsWriter(output_root=output_root)
+
+    result_writer: ResultsWriter = (
+        result_writer if result_writer is not None else create_default_result_writer()
+    )
+    return MainRunner(result_writer=result_writer).run()
 
 
 if __name__ == "__main__":
