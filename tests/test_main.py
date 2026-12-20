@@ -1,0 +1,229 @@
+import json
+import tempfile
+import unittest
+import warnings
+from pathlib import Path
+from unittest.mock import patch
+
+import pandas as pd
+
+import main
+
+
+class _PlotlyFigureStub:
+    def __init__(self, map_name):
+        self.map_name = map_name
+
+    def write_html(self, path, full_html, include_plotlyjs):
+        self.full_html = full_html
+        self.include_plotlyjs = include_plotlyjs
+        path.write_text(
+            f"<html><script>Plotly.newPlot('{self.map_name}')</script></html>",
+            encoding="utf-8",
+        )
+
+
+class MainTests(unittest.TestCase):
+    def setUp(self):
+        self.datacenters = pd.DataFrame({
+            "country_code": ["DE", "FR", "IT", "ES"],
+            "country": ["Germany", "France", "Italy", "Spain"],
+            "datacenters": [8, 2, 3, 0],
+        })
+        self.energy_prices = pd.DataFrame({
+            "country_code": ["DE", "FR", "IT", "ES", "PT"],
+            "country": ["Germany", "France", "Italy", "Spain", "Portugal"],
+            "energy_price": [0.3, 0.2, None, 0.5, 0.4],
+        })
+        self.gdp = pd.DataFrame({
+            "country_code": ["DE", "FR", "IT", "PT"],
+            "country": ["Germany", "France", "Italy", "Portugal"],
+            "gdp": [100, 200, None, 500],
+        })
+        self.energy_price_comparison = pd.DataFrame({
+            "country_code": ["DE", "FR", "IT", "ES"],
+            "country": ["Germany", "France", "Italy", "Spain"],
+            "energy_price_bb": [0.2, 0.3, 0.4, 0.5],
+            "energy_price_statista": [0.25, 0.35, 0.45, 0.55],
+        })
+        self.gdp_comparison = pd.DataFrame({
+            "country_code": ["DE", "FR", "IT", "ES"],
+            "country": ["Germany", "France", "Italy", "Spain"],
+            "gdp_kaggle": [100, 200, 300, 400],
+            "gdp_worldbank": [110, 210, 310, 410],
+            "gdp_worldometers": [120, 220, 320, 420],
+        })
+
+    def test_main_exports_sources_merged_data_and_exclusion_audit(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            datacenter_map = _PlotlyFigureStub("datacenter")
+            energy_price_map = _PlotlyFigureStub("energy_price")
+            gdp_map = _PlotlyFigureStub("gdp")
+            with (
+                patch("main.parse_datacenter.get_data", return_value=self.datacenters) as get_datacenters,
+                patch("main.parse_energy_prices.get_data", return_value=self.energy_prices) as get_energy_prices,
+                patch("main.parse_gdp.get_data", return_value=self.gdp) as get_gdp,
+                patch("main.parse_energy_prices.merged_data_sets", return_value=self.energy_price_comparison) as energy_comparisons,
+                patch("main.parse_gdp.merged_data_sets", return_value=self.gdp_comparison) as gdp_comparisons,
+                patch(
+                    "main.datacenter_choropleth.create_datacenter_choropleth",
+                    return_value=datacenter_map,
+                ) as create_datacenter_map,
+                patch(
+                    "main.energy_price_choropleth.create_energy_price_choropleth",
+                    return_value=energy_price_map,
+                ) as create_energy_price_map,
+                patch(
+                    "main.gdp_choropleth.create_gdp_choropleth",
+                    return_value=gdp_map,
+                ) as create_gdp_map,
+                patch("main.bivariate.plt.show") as show_plot,
+                warnings.catch_warnings(),
+            ):
+                warnings.simplefilter("ignore")
+                result = main.MainRunner(output_root=output_root).run()
+
+            self.assertEqual(result, output_root)
+            get_datacenters.assert_called_once_with()
+            get_energy_prices.assert_called_once_with()
+            get_gdp.assert_called_once_with()
+            energy_comparisons.assert_called_once_with()
+            gdp_comparisons.assert_called_once_with()
+            create_datacenter_map.assert_called_once()
+            create_energy_price_map.assert_called_once()
+            create_gdp_map.assert_called_once()
+            self.assertEqual(create_datacenter_map.call_args.args[0]["iso3"].tolist(), ["DEU", "FRA", "ITA", "ESP"])
+            self.assertEqual(create_energy_price_map.call_args.args[0]["iso3"].tolist(), ["DEU", "FRA", "ESP", "PRT"])
+            self.assertEqual(create_gdp_map.call_args.args[0]["iso3"].tolist(), ["DEU", "FRA", "PRT"])
+            show_plot.assert_not_called()
+
+            self.assertEqual(
+                pd.read_csv(output_root / "datacenters.csv")["country"].tolist(),
+                ["Germany", "France", "Italy", "Spain"],
+            )
+            self.assertEqual(
+                pd.read_csv(output_root / "energy_prices.csv")["country"].tolist(),
+                ["Germany", "France", "Italy", "Spain", "Portugal"],
+            )
+            merged = pd.read_csv(output_root / "merged_data.csv")
+            self.assertEqual(merged["country"].tolist(), ["Germany", "France", "Portugal"])
+
+            with (output_root / "merge_report.json").open(encoding="utf-8") as report_file:
+                report = json.load(report_file)
+
+            self.assertEqual(report["required_fields"], ["energy_price", "gdp"])
+            self.assertEqual(report["missing_required_fields"], {
+                "energy_price": {"count": 1, "countries": ["Italy"]},
+                "gdp": {"count": 2, "countries": ["Spain", "Italy"]},
+            })
+            self.assertEqual(report["excluded_country_count"], 2)
+            self.assertEqual(report["excluded_countries"], [
+                {
+                    "country": "Italy",
+                    "missing_fields": ["energy_price", "gdp"],
+                    "has_datacenters": True,
+                },
+                {
+                    "country": "Spain",
+                    "missing_fields": ["gdp"],
+                    "has_datacenters": False,
+                },
+            ])
+            self.assertEqual(report["excluded_countries_with_datacenters"], {
+                "count": 1,
+                "countries": ["Italy"],
+            })
+
+            with (output_root / "descriptive_statistics.json").open(encoding="utf-8") as report_file:
+                statistics = json.load(report_file)
+            self.assertEqual(statistics["datacenters"]["mean"], 5.0)
+            self.assertAlmostEqual(statistics["energy_price"]["mean"], 0.3)
+
+            with (output_root / "correlation_regression_results.json").open(encoding="utf-8") as report_file:
+                analysis_results = json.load(report_file)
+            merged_energy_result = analysis_results["merged_data"]["datacenters_vs_energy_price"]
+            self.assertEqual(merged_energy_result["sample_size"], 2)
+            self.assertEqual(merged_energy_result["axis_regression"]["estimator"], "theil_sen")
+            comparison_result = analysis_results["source_comparisons"]["energy_price"]
+            self.assertEqual(comparison_result["sample_size"], 4)
+            self.assertEqual(comparison_result["x_column"], "energy_price_bb")
+            self.assertTrue((output_root / "datacenters_vs_energy_price.png").is_file())
+            self.assertTrue((output_root / "datacenters_vs_gdp.png").is_file())
+            self.assertTrue((output_root / "energy_price_source_comparison.csv").is_file())
+            self.assertTrue((output_root / "energy_price_source_comparison.png").is_file())
+            self.assertTrue((output_root / "gdp_source_comparison.csv").is_file())
+            self.assertTrue((output_root / "gdp_source_comparison.png").is_file())
+            self.assertEqual(
+                pd.read_csv(output_root / "energy_price_source_comparison.csv").columns.tolist(),
+                self.energy_price_comparison.columns.tolist(),
+            )
+
+            manifest = json.loads((output_root / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(manifest["artifacts"]), {
+                "datacenters.csv",
+                "energy_prices.csv",
+                "gdp.csv",
+                "merged_data.csv",
+                "merge_report.json",
+                "descriptive_statistics.json",
+                "correlation_regression_results.json",
+                "datacenters_vs_energy_price.png",
+                "datacenters_vs_gdp.png",
+                "energy_price_source_comparison.csv",
+                "energy_price_source_comparison.png",
+                "gdp_source_comparison.csv",
+                "gdp_source_comparison.png",
+                "datacenter_choropleth.html",
+                "energy_price_choropleth.html",
+                "gdp_choropleth.html",
+            })
+
+            self.assertTrue(datacenter_map.full_html)
+            self.assertTrue(datacenter_map.include_plotlyjs)
+            self.assertIn("Plotly.newPlot('datacenter')", (output_root / "datacenter_choropleth.html").read_text(encoding="utf-8"))
+            self.assertIn("Plotly.newPlot('energy_price')", (output_root / "energy_price_choropleth.html").read_text(encoding="utf-8"))
+            self.assertIn("Plotly.newPlot('gdp')", (output_root / "gdp_choropleth.html").read_text(encoding="utf-8"))
+
+            archive_to_preserve = output_root / "older-run"
+            archive_to_preserve.mkdir()
+            archive_marker = archive_to_preserve / "keep.txt"
+            archive_marker.write_text("existing archive", encoding="utf-8")
+            archived_run_id = manifest["run_id"]
+
+            with (
+                patch("main.parse_datacenter.get_data", return_value=self.datacenters),
+                patch("main.parse_energy_prices.get_data", return_value=self.energy_prices),
+                patch("main.parse_gdp.get_data", return_value=self.gdp),
+                patch("main.parse_energy_prices.merged_data_sets", return_value=self.energy_price_comparison),
+                patch("main.parse_gdp.merged_data_sets", return_value=self.gdp_comparison),
+                patch("main.datacenter_choropleth.create_datacenter_choropleth", return_value=datacenter_map),
+                patch("main.energy_price_choropleth.create_energy_price_choropleth", return_value=energy_price_map),
+                patch("main.gdp_choropleth.create_gdp_choropleth", return_value=gdp_map),
+                warnings.catch_warnings(),
+            ):
+                warnings.simplefilter("ignore")
+                second_result = main.MainRunner(output_root=output_root).run()
+
+            self.assertEqual(second_result, output_root)
+            archived_bundle = output_root / archived_run_id
+            self.assertTrue((archived_bundle / "manifest.json").is_file())
+            for artifact in manifest["artifacts"]:
+                self.assertTrue((archived_bundle / artifact).is_file(), artifact)
+                self.assertTrue((output_root / artifact).is_file(), artifact)
+            second_manifest = json.loads((output_root / "manifest.json").read_text(encoding="utf-8"))
+            self.assertNotEqual(second_manifest["run_id"], archived_run_id)
+            self.assertEqual(archive_marker.read_text(encoding="utf-8"), "existing archive")
+
+    def test_main_delegates_to_runner(self):
+        output_root = Path("custom-results")
+        with patch("main.MainRunner") as runner_class:
+            result = main.main(output_root=output_root)
+
+        runner_class.assert_called_once_with(output_root=output_root)
+        runner_class.return_value.run.assert_called_once_with()
+        self.assertEqual(result, runner_class.return_value.run.return_value)
+
+
+if __name__ == "__main__":
+    unittest.main()
