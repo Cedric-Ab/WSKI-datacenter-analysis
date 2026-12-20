@@ -172,7 +172,7 @@ class MainTests(unittest.TestCase):
                 "countries": ["Italy"],
             })
 
-            with (output_root / "descriptive_statistics.json").open(encoding="utf-8") as report_file:
+            with (output_root / "univariate_analysis.json").open(encoding="utf-8") as report_file:
                 statistics = json.load(report_file)
             self.assertEqual(statistics["datacenters"]["mean"], 5.0)
             self.assertAlmostEqual(statistics["energy_price"]["mean"], 0.3)
@@ -203,7 +203,7 @@ class MainTests(unittest.TestCase):
                 "gdp.csv",
                 "merged_data.csv",
                 "merge_report.json",
-                "descriptive_statistics.json",
+                "univariate_analysis.json",
                 "correlation_regression_results.json",
                 "datacenters_vs_energy_price.png",
                 "datacenters_vs_gdp.png",

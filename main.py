@@ -13,7 +13,7 @@ from dataclasses import asdict
 from numbers import Integral, Real
 
 from analysis import bivariate
-from analysis import descriptive_statistics
+from analysis import univariate_analysis
 from analysis.choropleth import (
     datacenter_choropleth,
     energy_price_choropleth,
@@ -153,8 +153,8 @@ class MainRunner:
             results.write_json("merge_report", exclusion_report)
 
             results.write_json(
-                "descriptive_statistics",
-                self._json_safe(descriptive_statistics.calculate_statistics(merged_data)),
+                "univariate_analysis",
+                self._json_safe(univariate_analysis.calculate_statistics(merged_data)),
             )
             evaluation_results = self.run_evaluations(merged_data, results)
             source_comparison_results = self._collect_source_comparisons(results)
