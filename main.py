@@ -19,7 +19,11 @@ from parsing import parse_datacenter
 from parsing import parse_energy_prices
 from parsing import parse_gdp
 from shared_utils.results import ResultsWriter
-from analysis import datacenter_choropleth, energy_price_choropleth, gdp_choropleth
+from analysis.choropleth import (
+    datacenter_choropleth,
+    energy_price_choropleth,
+    gdp_choropleth,
+)
 
 
 class MainRunner:

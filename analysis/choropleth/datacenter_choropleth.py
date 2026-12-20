@@ -1,7 +1,7 @@
 import pandas as pd
 
 from parsing import parse_datacenter
-from analysis.choropleth import create_choropleth, prepare_choropleth_data
+from .common import create_choropleth, prepare_choropleth_data
 
 
 def prepare_datacenter_data(data: pd.DataFrame | None = None) -> pd.DataFrame:
