@@ -2,7 +2,7 @@
 
 By default, CSV tables (the cleaned source data, merged data, and source
 comparisons), JSON reports, evaluation PNGs, and standalone choropleth HTML
-files are written directly to ``results/``; pass ``output_root`` to ``main()``
+files are written directly to ``_results/``; pass ``output_root`` to ``main()``
 to choose another location.
 The latest bundle stays at that root, while a later successful run archives
 the previous bundle and its manifest under ``<output_root>/<run_id>/``.
