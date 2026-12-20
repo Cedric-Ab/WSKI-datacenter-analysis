@@ -40,19 +40,6 @@ class MainTests(unittest.TestCase):
             "country": ["Germany", "France", "Italy", "Portugal"],
             "gdp": [100, 200, None, 500],
         })
-        self.energy_price_comparison = pd.DataFrame({
-            "country_code": ["DE", "FR", "IT", "ES"],
-            "country": ["Germany", "France", "Italy", "Spain"],
-            "energy_price_bb": [0.2, 0.3, 0.4, 0.5],
-            "energy_price_statista": [0.25, 0.35, 0.45, 0.55],
-        })
-        self.gdp_comparison = pd.DataFrame({
-            "country_code": ["DE", "FR", "IT", "ES"],
-            "country": ["Germany", "France", "Italy", "Spain"],
-            "gdp_kaggle": [100, 200, 300, 400],
-            "gdp_worldbank": [110, 210, 310, 410],
-            "gdp_worldometers": [120, 220, 320, 420],
-        })
 
     def test_preprocessing_failures_abort_writer_and_preserve_active_results(self):
         for failure_location in ("parsing", "dataset construction"):
@@ -99,8 +86,14 @@ class MainTests(unittest.TestCase):
                 patch("main.parse_datacenter.get_data", return_value=self.datacenters) as get_datacenters,
                 patch("main.parse_energy_prices.get_data", return_value=self.energy_prices) as get_energy_prices,
                 patch("main.parse_gdp.get_data", return_value=self.gdp) as get_gdp,
-                patch("main.parse_energy_prices.merged_data_sets", return_value=self.energy_price_comparison) as energy_comparisons,
-                patch("main.parse_gdp.merged_data_sets", return_value=self.gdp_comparison) as gdp_comparisons,
+                patch(
+                    "main.parse_energy_prices.merged_data_sets",
+                    side_effect=AssertionError("unexpected energy-price source comparison"),
+                ) as energy_comparisons,
+                patch(
+                    "main.parse_gdp.merged_data_sets",
+                    side_effect=AssertionError("unexpected GDP source comparison"),
+                ) as gdp_comparisons,
                 patch(
                     "main.datacenter_choropleth.create_datacenter_choropleth",
                     return_value=datacenter_map,
@@ -125,8 +118,8 @@ class MainTests(unittest.TestCase):
             get_datacenters.assert_called_once_with()
             get_energy_prices.assert_called_once_with()
             get_gdp.assert_called_once_with()
-            energy_comparisons.assert_called_once_with()
-            gdp_comparisons.assert_called_once_with()
+            energy_comparisons.assert_not_called()
+            gdp_comparisons.assert_not_called()
             create_datacenter_map.assert_called_once()
             create_energy_price_map.assert_called_once()
             create_gdp_map.assert_called_once()
@@ -186,22 +179,18 @@ class MainTests(unittest.TestCase):
                 merged_energy_result = json.load(report_file)
             self.assertEqual(merged_energy_result["sample_size"], 2)
             self.assertEqual(merged_energy_result["axis_regression"]["estimator"], "theil_sen")
-            with (output_root / "energy_price.source_comparison.json").open(encoding="utf-8") as report_file:
-                comparison_result = json.load(report_file)
-            self.assertEqual(comparison_result["sample_size"], 4)
-            self.assertEqual(comparison_result["x_column"], "energy_price_bb")
-            self.assertEqual(comparison_result["y_column"], "energy_price_statista")
             self.assertFalse((output_root / "correlation_regression_results.json").exists())
             self.assertTrue((output_root / "datacenters_vs_energy_price.bivariate_analysis.png").is_file())
             self.assertTrue((output_root / "datacenters_vs_gdp.bivariate_analysis.png").is_file())
-            self.assertTrue((output_root / "energy_price.source_comparison.csv").is_file())
-            self.assertTrue((output_root / "energy_price.source_comparison.png").is_file())
-            self.assertTrue((output_root / "gdp.source_comparison.csv").is_file())
-            self.assertTrue((output_root / "gdp.source_comparison.png").is_file())
-            self.assertEqual(
-                pd.read_csv(output_root / "energy_price.source_comparison.csv").columns.tolist(),
-                self.energy_price_comparison.columns.tolist(),
-            )
+            for artifact in (
+                "energy_price.source_comparison.json",
+                "energy_price.source_comparison.csv",
+                "energy_price.source_comparison.png",
+                "gdp.source_comparison.json",
+                "gdp.source_comparison.csv",
+                "gdp.source_comparison.png",
+            ):
+                self.assertFalse((output_root / artifact).exists(), artifact)
 
             manifest = json.loads((output_root / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(set(manifest["artifacts"]), {
@@ -215,14 +204,8 @@ class MainTests(unittest.TestCase):
                 "gdp.univariate_analysis.json",
                 "datacenters_vs_energy_price.bivariate_analysis.json",
                 "datacenters_vs_gdp.bivariate_analysis.json",
-                "energy_price.source_comparison.json",
-                "gdp.source_comparison.json",
                 "datacenters_vs_energy_price.bivariate_analysis.png",
                 "datacenters_vs_gdp.bivariate_analysis.png",
-                "energy_price.source_comparison.csv",
-                "energy_price.source_comparison.png",
-                "gdp.source_comparison.csv",
-                "gdp.source_comparison.png",
                 "datacenter_choropleth.html",
                 "energy_price_choropleth.html",
                 "gdp_choropleth.html",
@@ -244,8 +227,14 @@ class MainTests(unittest.TestCase):
                 patch("main.parse_datacenter.get_data", return_value=self.datacenters),
                 patch("main.parse_energy_prices.get_data", return_value=self.energy_prices),
                 patch("main.parse_gdp.get_data", return_value=self.gdp),
-                patch("main.parse_energy_prices.merged_data_sets", return_value=self.energy_price_comparison),
-                patch("main.parse_gdp.merged_data_sets", return_value=self.gdp_comparison),
+                patch(
+                    "main.parse_energy_prices.merged_data_sets",
+                    side_effect=AssertionError("unexpected energy-price source comparison"),
+                ),
+                patch(
+                    "main.parse_gdp.merged_data_sets",
+                    side_effect=AssertionError("unexpected GDP source comparison"),
+                ),
                 patch("main.datacenter_choropleth.create_datacenter_choropleth", return_value=datacenter_map),
                 patch("main.energy_price_choropleth.create_energy_price_choropleth", return_value=energy_price_map),
                 patch("main.gdp_choropleth.create_gdp_choropleth", return_value=gdp_map),

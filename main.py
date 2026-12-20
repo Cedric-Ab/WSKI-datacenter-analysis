@@ -1,7 +1,7 @@
 """Run the analysis and write its results bundle.
 
-By default, CSV tables (the cleaned source data, merged data, and source
-comparisons), merge reports, and standalone choropleth HTML files are written
+By default, CSV tables (the cleaned source data and merged data), merge
+reports, and standalone choropleth HTML files are written
 directly to ``_results/``. Analysis methods combine dotted group prefixes with
 artifact names before the writer adds each format extension. Pass ``output_root``
 to ``main()`` to choose another location.
@@ -47,35 +47,6 @@ class MainRunner:
             analysis_name="datacenters_vs_gdp",
         ).run(writer=results, regression_method="theil_sen")
 
-    @classmethod
-    def _run_source_comparison(cls, dataframe, x_column, y_column, name, results):
-        bivariate.BivariateAnalysis(
-            dataframe,
-            x_column,
-            y_column,
-            analysis_name=name,
-            source_comparison_dataframe=dataframe,
-        ).run(writer=results)
-
-    @classmethod
-    def _collect_source_comparisons(cls, results):
-        energy_price_data = parse_energy_prices.merged_data_sets()
-        gdp_data = parse_gdp.merged_data_sets()
-        cls._run_source_comparison(
-            energy_price_data,
-            "energy_price_bb",
-            "energy_price_statista",
-            "energy_price",
-            results,
-        )
-        cls._run_source_comparison(
-            gdp_data,
-            "gdp_kaggle",
-            "gdp_worldbank",
-            "gdp",
-            results,
-        )
-
     @staticmethod
     def _export_choropleths(datacenters, energy_prices, gdp, results):
         datacenter_data = datacenter_choropleth.prepare_datacenter_data(datacenters)
@@ -118,7 +89,6 @@ class MainRunner:
             univariate_analysis.UnivariateAnalysis(merged_data, "energy_price").run(writer=results)
             univariate_analysis.UnivariateAnalysis(merged_data, "gdp").run(writer=results)
             self.run_evaluations(merged_data, results)
-            self._collect_source_comparisons(results)
             self._export_choropleths(datacenters, energy_prices, gdp, results)
 
 

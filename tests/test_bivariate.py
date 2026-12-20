@@ -227,28 +227,17 @@ class BivariateTests(unittest.TestCase):
         close.assert_called_once_with(figure)
         self.assertFalse(bivariate.plt.fignum_exists(figure.number))
 
-    def test_report_writes_source_comparison_table_and_json(self):
-        data = pd.DataFrame({
-            "energy_price_bb": [0.2, 0.3, None, 0.5],
-            "energy_price_statista": [0.25, 0.35, 0.45, 0.55],
-        })
-        analysis = bivariate.BivariateAnalysis(
-            data,
-            "energy_price_bb",
-            "energy_price_statista",
-            analysis_name="energy_price",
-            source_comparison_dataframe=data,
-        )
+    def test_report_writes_bivariate_json_when_given_writer(self):
+        data = pd.DataFrame({"x": [1, 2, 4], "y": [1, 3, 7]})
+        analysis = bivariate.BivariateAnalysis(data, "x", "y", analysis_name="sample")
         analysis.calculate()
         writer = Mock()
 
         analysis.report(writer=writer)
 
-        writer.write_dataframe.assert_called_once_with("energy_price.source_comparison", data)
+        writer.write_dataframe.assert_not_called()
         report_name, report = writer.write_json.call_args.args
-        self.assertEqual(report_name, "energy_price.source_comparison")
-        self.assertEqual(report["x_column"], "energy_price_bb")
-        self.assertEqual(report["y_column"], "energy_price_statista")
+        self.assertEqual(report_name, "sample.bivariate_analysis")
         self.assertEqual(report["sample_size"], 3)
         self.assertIn("axis_regression", report)
 

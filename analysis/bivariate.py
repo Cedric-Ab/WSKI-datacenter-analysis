@@ -87,7 +87,6 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
         y_col: str | AxisSpec,
         *,
         analysis_name: str | None = None,
-        source_comparison_dataframe=None,
     ):
         self.df = df
         self.x_axis = self._normalize_axis(x_col)
@@ -95,7 +94,6 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
         self.x_col = self.x_axis.column
         self.y_col = self.y_axis.column
         self.analysis_name = analysis_name or f"{self.x_col}_vs_{self.y_col}"
-        self.source_comparison_dataframe = source_comparison_dataframe
         self.pairwise_data = df[[self.x_col, self.y_col]].dropna()
         if len(self.pairwise_data) < 2:
             raise ValueError(
@@ -206,14 +204,6 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
             raise ValueError("calculate() must be called before plotting or reporting")
         return self.results
 
-    def _artifact_name(self) -> str:
-        artifact_type = (
-            "source_comparison"
-            if self.source_comparison_dataframe is not None
-            else "bivariate_analysis"
-        )
-        return f"{self.analysis_name}.{artifact_type}"
-
     def _line_x_values(self):
         if self.x_axis.scale == "log":
             return np.geomspace(self.x_values.min(), self.x_values.max(), 100)
@@ -269,7 +259,10 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
             )
             plt.grid(True)
             if writer is not None:
-                writer.write_matplotlib_png(self._artifact_name(), figure)
+                writer.write_matplotlib_png(
+                    f"{self.analysis_name}.bivariate_analysis",
+                    figure,
+                )
         finally:
             if writer is not None:
                 plt.close(figure)
@@ -277,16 +270,10 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
     def report(self, writer: ResultsWriter | None = None):
         results = self._require_results()
         if writer is not None:
-            result_data = asdict(results)
-            artifact_name = self._artifact_name()
-            if self.source_comparison_dataframe is not None:
-                writer.write_dataframe(artifact_name, self.source_comparison_dataframe)
-                result_data = {
-                    "x_column": self.x_col,
-                    "y_column": self.y_col,
-                    **result_data,
-                }
-            writer.write_json(artifact_name, json_safe(result_data))
+            writer.write_json(
+                f"{self.analysis_name}.bivariate_analysis",
+                json_safe(asdict(results)),
+            )
             return
 
         print(f"{self.x_col} vs {self.y_col}")
