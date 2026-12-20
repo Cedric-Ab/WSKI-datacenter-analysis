@@ -1,0 +1,284 @@
+from __future__ import annotations
+
+import json
+import shutil
+import tempfile
+from collections.abc import Callable
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import TYPE_CHECKING, TypeAlias, TypeGuard, TypedDict, Any
+
+if TYPE_CHECKING:
+    import matplotlib.figure
+    import pandas
+    import plotly.graph_objects
+
+JsonValue: TypeAlias = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
+
+
+class ResultsManifest(TypedDict):
+    run_id: str
+    artifacts: list[str]
+
+
+class ResultsWriter:
+    MANIFEST_NAME: str = "manifest.json"
+    DEFAULT_OUTPUT_ROOT: Path = Path("results")
+
+    def __init__(self, output_root: str | Path | None = None) -> None:
+        """Initialize a staged results bundle, defaulting to the ``results`` directory."""
+        self.output_root: Path = Path(output_root) if output_root is not None else self.DEFAULT_OUTPUT_ROOT
+        self.output_root.mkdir(parents=True, exist_ok=True)
+        self.run_id: str = self._create_run_id()
+        self._staging_dir: Path = Path(tempfile.mkdtemp(prefix=".results-staging-", dir=self.output_root))
+        self._artifacts: list[str] = []
+        self._committed: bool = False
+
+    def __enter__(self) -> ResultsWriter:
+        """Return this writer for use as a context manager."""
+        return self
+
+    def __exit__(self, exception_type, exception, traceback) -> bool:
+        """Commit staged artifacts on success or discard them when the context fails."""
+        if exception_type is None:
+            if not self._committed:
+                self.commit()
+        else:
+            self.abort()
+        return False
+
+    @staticmethod
+    def _json_write(path: Path, data: JsonValue) -> None:
+        """Write JSON-serializable data to a file."""
+        with path.open("w", encoding="utf-8") as output_file:
+            json.dump(data, output_file, ensure_ascii=False, indent=2)
+            output_file.write("\n")
+
+    @staticmethod
+    def _json_load(manifest_path: Path) -> object:
+        """Load JSON data from a file."""
+        with manifest_path.open("r", encoding="utf-8") as input_file:
+            manifest = json.load(input_file)
+        return manifest
+
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path:
+        """Stage a DataFrame as a CSV and return its eventual output path."""
+        return self._write_artifact(name, ".csv", lambda path: dataframe.to_csv(path, index=False))
+
+    def write_csv(self, name: str, dataframe: pandas.DataFrame) -> Path:
+        """Stage a DataFrame as a CSV using the ``write_dataframe`` interface."""
+        return self.write_dataframe(name, dataframe)
+
+    def write_json(self, name: str, data: JsonValue) -> Path:
+        """Stage JSON-serializable data and return its eventual output path."""
+        return self._write_artifact(name, ".json", lambda path: self._json_write(path, data))
+
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> Path:
+        """Stage a standalone HTML export of a Plotly figure."""
+        return self._write_artifact(
+            name,
+            ".html",
+            lambda path: figure.write_html(path, full_html=True, include_plotlyjs=True),
+        )
+
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> Path:
+        """Stage a Matplotlib figure as a PNG."""
+        return self._write_artifact(
+            name,
+            ".png",
+            lambda path: figure.savefig(path, format="png", bbox_inches="tight"),
+        )
+
+    def commit(self) -> Path:
+        """Publish the staged bundle and archive the previous managed bundle, if any."""
+        if self._committed:
+            raise RuntimeError("This results bundle has already been committed")
+
+        archive_dir = None
+        moved_previous_files: list[tuple[Path, Path]] = []
+        promoted_files: list[Path] = []
+        try:
+            self._write_manifest()
+            previous_manifest = self._read_previous_manifest()
+            self._validate_output_destinations(previous_manifest)
+            if previous_manifest:
+                archive_dir = self._archive_directory(previous_manifest["run_id"])
+                self._archive_previous_bundle(previous_manifest, archive_dir, moved_previous_files)
+            self._promote_staged_bundle(promoted_files)
+        except Exception:
+            self._rollback_commit(archive_dir, moved_previous_files, promoted_files)
+            self.abort()
+            raise
+
+        self._committed = True
+        self._remove_staging_dir()
+        return self.output_root
+
+    def abort(self) -> None:
+        """Discard staged artifacts without changing the active results bundle."""
+        if not self._committed and self._staging_dir.exists():
+            self._remove_staging_dir()
+
+    def _remove_staging_dir(self) -> None:
+        shutil.rmtree(self._staging_dir, ignore_errors=True)
+
+    def _write_manifest(self) -> None:
+        # Schema: {"run_id": "<run ID>", "artifacts": ["<managed filename>", ...]}.
+        manifest = {"run_id": self.run_id, "artifacts": list(self._artifacts)}
+        manifest_path = self._staging_dir / self.MANIFEST_NAME
+        self._json_write(manifest_path, manifest)
+
+    def _validate_output_destinations(self, previous_manifest: ResultsManifest | None) -> None:
+        previous_names = set(previous_manifest["artifacts"]) if previous_manifest else set()
+        for artifact in self._artifacts:
+            destination = self.output_root / artifact
+            if destination.exists() and artifact not in previous_names:
+                raise FileExistsError(f"Refusing to replace unmanaged output: {destination}")
+
+    def _archive_previous_bundle(
+        self,
+        previous_manifest: ResultsManifest,
+        archive_dir: Path,
+        moved_previous_files: list[tuple[Path, Path]],
+    ) -> None:
+        archive_dir.mkdir()
+        previous_files = [self.MANIFEST_NAME, *previous_manifest["artifacts"]]
+        for filename in previous_files:
+            source = self.output_root / filename
+            archived = archive_dir / filename
+            archived.parent.mkdir(parents=True, exist_ok=True)
+            source.replace(archived)
+            moved_previous_files.append((archived, source))
+
+    def _promote_staged_bundle(self, promoted_files: list[Path]) -> None:
+        for artifact in self._artifacts:
+            source = self._staging_dir / artifact
+            destination = self.output_root / artifact
+            source.replace(destination)
+            promoted_files.append(destination)
+
+        staged_manifest = self._staging_dir / self.MANIFEST_NAME
+        manifest_destination = self.output_root / self.MANIFEST_NAME
+        staged_manifest.replace(manifest_destination)
+        promoted_files.append(manifest_destination)
+
+    @staticmethod
+    def _rollback_commit(
+        archive_dir: Path | None,
+        moved_previous_files: list[tuple[Path, Path]],
+        promoted_files: list[Path],
+    ) -> None:
+        for promoted in reversed(promoted_files):
+            if promoted.exists():
+                promoted.unlink()
+        for archived, original in reversed(moved_previous_files):
+            if archived.exists():
+                archived.replace(original)
+        if archive_dir is not None and archive_dir.exists() and not any(archive_dir.iterdir()):
+            archive_dir.rmdir()
+
+    def _prepare_artifact(self, name: str, extension: str) -> Path:
+        if self._committed:
+            raise RuntimeError("Cannot add artifacts after committing a results bundle")
+        filename = self._validate_filename(name, extension)
+        if filename.casefold() == self.MANIFEST_NAME.casefold():
+            raise ValueError(f"{self.MANIFEST_NAME} is reserved for the bundle manifest")
+        if any(filename.casefold() == artifact.casefold() for artifact in self._artifacts):
+            raise ValueError(f"Duplicate artifact name: {filename}")
+        return self._staging_dir / filename
+
+    def _write_artifact(
+        self, name: str, extension: str,
+        write: Callable[[Path], Any],
+    ) -> Path:
+        path = self._prepare_artifact(name, extension)
+        try:
+            write(path)
+        except Exception:
+            if path.exists():
+                path.unlink()
+            raise
+        self._artifacts.append(path.name)
+        return self.output_root / path.name
+
+    @staticmethod
+    def _validate_filename(name: object, extension: str) -> str:
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Artifact names must be non-empty strings")
+        filename = name.strip()
+        if not ResultsWriter._is_safe_path_component(filename) or filename.endswith((".", " ")):
+            raise ValueError("Artifacts must be written directly in the output root")
+        suffix = Path(filename).suffix
+        if suffix:
+            if suffix.casefold() != extension:
+                raise ValueError(f"Artifact name must use the {extension} extension: {filename}")
+            return filename
+        return f"{filename}{extension}"
+
+    @staticmethod
+    def _is_safe_path_component(value: object) -> bool:
+        return (
+                isinstance(value, str)
+                and bool(value)
+                and value not in {".", ".."}
+                and Path(value).name == value
+                and not Path(value).drive
+                and not any(character in value for character in '<>:"|?*')
+        )
+
+    @classmethod
+    def _is_valid_run_id(cls, run_id: object) -> TypeGuard[str]:
+        return cls._is_safe_path_component(run_id)
+
+    @classmethod
+    def _is_valid_artifact_name(cls, artifact: object) -> TypeGuard[str]:
+        return cls._is_safe_path_component(artifact)
+
+    def _is_managed_artifact_file(self, artifact: str) -> bool:
+        return (self.output_root / artifact).is_file()
+
+    def _read_previous_manifest(self) -> ResultsManifest | None:
+        manifest_path = self.output_root / self.MANIFEST_NAME
+        if not manifest_path.exists():
+            return None
+        manifest_data = self._json_load(manifest_path)
+
+        if not isinstance(manifest_data, dict):
+            raise ValueError("The active results manifest must contain a JSON object")
+        run_id = manifest_data.get("run_id")
+        artifacts_data = manifest_data.get("artifacts")
+        if not self._is_valid_run_id(run_id):
+            raise ValueError("The active results manifest has an invalid run_id")
+        if not isinstance(artifacts_data, list):
+            raise ValueError("The active results manifest must list its managed artifacts")
+
+        artifacts: list[str] = []
+        for artifact in artifacts_data:
+            if not self._is_valid_artifact_name(artifact):
+                raise ValueError("The active results manifest contains an invalid artifact name")
+            if artifact.casefold() == self.MANIFEST_NAME.casefold():
+                raise ValueError("The active results manifest cannot list itself as an artifact")
+            if not self._is_managed_artifact_file(artifact):
+                raise FileNotFoundError(f"Managed artifact is missing: {self.output_root / artifact}")
+            artifacts.append(artifact)
+        if len({artifact.casefold() for artifact in artifacts}) != len(artifacts):
+            raise ValueError("The active results manifest contains duplicate artifact names")
+        return {"run_id": run_id, "artifacts": artifacts}
+
+    def _archive_directory(self, run_id: str) -> Path:
+        archive_dir = self.output_root / run_id
+        if not archive_dir.exists():
+            return archive_dir
+        suffix = 1
+        while (self.output_root / f"{run_id}-{suffix}").exists():
+            suffix += 1
+        return self.output_root / f"{run_id}-{suffix}"
+
+    def _create_run_id(self) -> str:
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        run_id = timestamp
+        suffix = 1
+        while (self.output_root / run_id).exists():
+            run_id = f"{timestamp}-{suffix}"
+            suffix += 1
+        return run_id

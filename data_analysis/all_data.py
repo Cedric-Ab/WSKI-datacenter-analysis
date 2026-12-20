@@ -136,6 +136,41 @@ class AllDataMerger:
 
         return df_merged.loc[excluded & has_datacenters, "country"].tolist()
 
+    def get_merge_report(self) -> dict:
+        """Return the exclusion audit for the merged country data."""
+        excluded_by_field = self.get_excluded_countries()
+        countries_missing_fields = {}
+        missing_required_fields = {}
+        for field in COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS:
+            countries = excluded_by_field[field]
+            missing_required_fields[field] = {
+                "count": len(countries),
+                "countries": countries,
+            }
+            for country in countries:
+                countries_missing_fields.setdefault(country, []).append(field)
+
+        excluded_with_datacenters = self.get_excluded_countries_with_datacenters()
+        excluded_with_datacenters_set = set(excluded_with_datacenters)
+
+        return {
+            "required_fields": list(COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS),
+            "missing_required_fields": missing_required_fields,
+            "excluded_country_count": len(countries_missing_fields),
+            "excluded_countries": [
+                {
+                    "country": country,
+                    "missing_fields": missing_fields,
+                    "has_datacenters": country in excluded_with_datacenters_set,
+                }
+                for country, missing_fields in countries_missing_fields.items()
+            ],
+            "excluded_countries_with_datacenters": {
+                "count": len(excluded_with_datacenters),
+                "countries": excluded_with_datacenters,
+            },
+        }
+
     def _merge_all_data(self) -> pd.DataFrame:
         all_data = self.data_frames
 
