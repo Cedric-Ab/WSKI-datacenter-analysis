@@ -3,7 +3,7 @@ import math
 
 import pandas as pd
 
-from shared_utils import prepare_choropleth_data
+from analysis.choropleth import prepare_choropleth_data
 
 
 class ChoroplethTests(unittest.TestCase):

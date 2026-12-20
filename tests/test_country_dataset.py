@@ -4,10 +4,10 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from data_analysis import all_data
+from analysis import country_dataset
 
 
-class AllDataTests(unittest.TestCase):
+class CountryDatasetBuilderTests(unittest.TestCase):
     def setUp(self):
         self.datacenters = pd.DataFrame({
             "country_code": ["DE", "FR"],
@@ -31,30 +31,24 @@ class AllDataTests(unittest.TestCase):
             self.energy_prices if energy_prices is None else energy_prices,
             self.gdp if gdp is None else gdp,
         )
-        with patch.object(all_data, "_fetch_all_data", return_value=frames):
-            return all_data.get_all_data()
+        return country_dataset.CountryDatasetBuilder(*frames).build()
 
-    def test_merger_accepts_data_frames_without_fetching(self):
-        with warnings.catch_warnings(), patch.object(all_data, "_fetch_all_data") as fetch:
+    def test_builder_accepts_explicit_data_frames(self):
+        with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            result = all_data.AllDataMerger(
+            result = country_dataset.CountryDatasetBuilder(
                 self.datacenters,
                 self.energy_prices,
                 self.gdp,
-            ).merge()
+            ).build()
 
-        fetch.assert_not_called()
         self.assertEqual(result["country_code"].tolist(), ["DE", "FR", "IT"])
 
-    def test_merger_fetches_defaults_for_omitted_data_frames(self):
-        frames = (self.datacenters, self.energy_prices, self.gdp)
-        with warnings.catch_warnings(), patch.object(
-                all_data, "_fetch_all_data", return_value=frames) as fetch:
-            warnings.simplefilter("ignore")
-            result = all_data.AllDataMerger(df_datacenters=self.datacenters).merge()
-
-        fetch.assert_called_once_with()
-        self.assertEqual(result["country_code"].tolist(), ["DE", "FR", "IT"])
+    def test_builder_requires_all_source_data_frames(self):
+        with self.assertRaises(TypeError):
+            country_dataset.CountryDatasetBuilder()
+        with self.assertRaises(TypeError):
+            country_dataset.CountryDatasetBuilder(df_datacenters=self.datacenters)
 
     def test_merges_by_country_code_and_preserves_missing_datacenter_as_unknown(self):
         with warnings.catch_warnings():
@@ -84,11 +78,11 @@ class AllDataTests(unittest.TestCase):
         self.assertEqual(set(result["country_code"]), {"DE", "FR", "IT"})
 
     def test_reports_excluded_countries_by_missing_dataset(self):
-        excluded = all_data.AllDataMerger(
+        excluded = country_dataset.CountryDatasetBuilder(
             self.datacenters,
             self.energy_prices,
             self.gdp,
-        ).get_excluded_countries()
+        ).get_excluded_countries_by_field()
 
         self.assertEqual(excluded, {
             "energy_price": ["Portugal"],
@@ -99,11 +93,11 @@ class AllDataTests(unittest.TestCase):
         energy_prices = self.energy_prices.copy()
         energy_prices.loc[energy_prices["country_code"] == "IT", "energy_price"] = None
 
-        excluded = all_data.AllDataMerger(
+        excluded = country_dataset.CountryDatasetBuilder(
             self.datacenters,
             energy_prices,
             self.gdp,
-        ).get_excluded_countries()
+        ).get_excluded_countries_by_field()
 
         self.assertEqual(excluded["energy_price"], ["Italy", "Portugal"])
         self.assertEqual(excluded["gdp"], ["Spain"])
@@ -120,7 +114,7 @@ class AllDataTests(unittest.TestCase):
         energy_prices = self.energy_prices.copy()
         energy_prices.loc[energy_prices["country_code"] == "IT", "energy_price"] = None
 
-        excluded = all_data.AllDataMerger(
+        excluded = country_dataset.CountryDatasetBuilder(
             datacenters,
             energy_prices,
             self.gdp,
@@ -128,7 +122,7 @@ class AllDataTests(unittest.TestCase):
 
         self.assertEqual(excluded, ["Italy"])
 
-    def test_builds_merge_report_with_all_missing_fields_and_datacenter_presence(self):
+    def test_builds_exclusion_report_with_all_missing_fields_and_datacenter_presence(self):
         datacenters = pd.concat([
             self.datacenters,
             pd.DataFrame({
@@ -142,11 +136,11 @@ class AllDataTests(unittest.TestCase):
         gdp = self.gdp.copy()
         gdp.loc[gdp["country_code"] == "IT", "gdp"] = None
 
-        report = all_data.AllDataMerger(
+        report = country_dataset.CountryDatasetBuilder(
             datacenters,
             energy_prices,
             gdp,
-        ).get_merge_report()
+        ).get_exclusion_report()
 
         self.assertEqual(report["required_fields"], ["energy_price", "gdp"])
         self.assertEqual(report["missing_required_fields"], {
@@ -175,6 +169,17 @@ class AllDataTests(unittest.TestCase):
             "count": 1,
             "countries": ["Italy"],
         })
+
+    def test_builds_exclusion_report_with_one_source_merge(self):
+        builder = country_dataset.CountryDatasetBuilder(
+            self.datacenters,
+            self.energy_prices,
+            self.gdp,
+        )
+        with patch.object(builder, "_merge_source_data", wraps=builder._merge_source_data) as merge:
+            builder.get_exclusion_report()
+
+        merge.assert_called_once_with()
 
     def test_rejects_missing_country_codes(self):
         datacenters = self.datacenters.copy()

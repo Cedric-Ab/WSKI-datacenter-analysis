@@ -1,7 +1,7 @@
 import pandas as pd
 
-from gdp import parse_gdp
-from shared_utils.choropleth import create_choropleth, prepare_choropleth_data
+from parsing import parse_gdp
+from .common import create_choropleth, prepare_choropleth_data
 
 
 def prepare_gdp_data(data: pd.DataFrame | None = None) -> pd.DataFrame:

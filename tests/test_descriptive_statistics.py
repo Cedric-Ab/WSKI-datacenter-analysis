@@ -5,7 +5,7 @@ from io import StringIO
 
 import pandas as pd
 
-from data_analysis import descriptive_statistics
+from analysis import descriptive_statistics
 
 
 class DescriptiveStatisticsTests(unittest.TestCase):

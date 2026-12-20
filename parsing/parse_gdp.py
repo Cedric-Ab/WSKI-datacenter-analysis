@@ -2,18 +2,19 @@ import os
 
 import pandas as pd
 
-from data_analysis import bivariate
+from analysis import bivariate
 from shared_utils import country_codes
 from shared_utils.df_utils import check_country_names, merge_outer
-from shared_utils.html_table import parse_html_table_rows
+from parsing.html_table_parser import parse_html_table_rows
 
 path_raw_data_kaggle = "kaggle-Countries_by_gdp.csv"
 path_raw_data_worldbank = "worldbank-API_NY.GDP.MKTP.CD_DS2_en_excel_v2_255534.xls"
 path_raw_data_worldometers = "worldometers_raw_data.txt"
 
-path_raw_data_kaggle = os.path.join(os.path.dirname(__file__), path_raw_data_kaggle)
-path_raw_data_worldbank = os.path.join(os.path.dirname(__file__), path_raw_data_worldbank)
-path_raw_data_worldometers = os.path.join(os.path.dirname(__file__), path_raw_data_worldometers)
+data_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "gdp")
+path_raw_data_kaggle = os.path.join(data_dir, path_raw_data_kaggle)
+path_raw_data_worldbank = os.path.join(data_dir, path_raw_data_worldbank)
+path_raw_data_worldometers = os.path.join(data_dir, path_raw_data_worldometers)
 
 
 def parse_kaggle() -> pd.DataFrame:
@@ -139,13 +140,20 @@ def parse_worldometers() -> pd.DataFrame:
     with open(path_raw_data_worldometers, "r", encoding="utf-8") as raw_file:
         raw_data = raw_file.read()
 
-    rows = parse_html_table_rows(raw_data)
-    data = [(row[1], row[2]) for row in rows if len(row) >= 3 and row[1] and row[2]]
+    rows = parse_html_table_rows(raw_data, prefer_data_order=False)
+    data = [
+        (row[1], row[3] if len(row) > 3 and row[3] else row[2])
+        for row in rows
+        if len(row) >= 3 and row[1] and row[2]
+    ]
     if not data:
         raise ValueError(f"No country and GDP rows found in {path_raw_data_worldometers}")
 
     df = pd.DataFrame(data, columns=["country", "gdp"])
-    df["gdp"] = pd.to_numeric(df["gdp"].str.replace(",", "", regex=False), errors="coerce")
+    df["gdp"] = pd.to_numeric(
+        df["gdp"].str.replace(r"[$,]", "", regex=True),
+        errors="coerce",
+    )
     df = df.dropna(subset=["gdp"])
     if df.empty:
         raise ValueError(f"No numeric GDP values found in {path_raw_data_worldometers}")

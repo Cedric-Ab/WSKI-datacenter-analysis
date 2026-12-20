@@ -2,22 +2,11 @@ import warnings
 
 import pandas as pd
 
-from datacenters import parse_datacenter
-from energy_prices import parse_energy_prices
-from gdp import parse_gdp
 from shared_utils.country_codes import normalize_country_name
 from shared_utils.df_utils import check_country_names, merge_outer
 
 COUNTRY_CODE_COLUMN = "country_code"
 COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS = ("energy_price", "gdp")
-
-
-def _fetch_all_data():
-    df_datacenters = parse_datacenter.get_data()
-    df_energy_prices = parse_energy_prices.get_data()
-    df_gdp = parse_gdp.get_data()
-
-    return df_datacenters, df_energy_prices, df_gdp
 
 
 def _validate_country_codes(data_frames):
@@ -68,29 +57,20 @@ def _validate_country_names(data_frames):
             )
 
 
-class AllDataMerger:
+class CountryDatasetBuilder:
     """Validate and merge the country data from each source."""
 
     def __init__(
         self,
-        df_datacenters: pd.DataFrame | None = None,
-        df_energy_prices: pd.DataFrame | None = None,
-        df_gdp: pd.DataFrame | None = None,
+        df_datacenters: pd.DataFrame,
+        df_energy_prices: pd.DataFrame,
+        df_gdp: pd.DataFrame,
     ):
-        if df_datacenters is None or df_energy_prices is None or df_gdp is None:
-            fetched_data = _fetch_all_data()
-        else:
-            fetched_data = (None, None, None)
+        self.data_frames = (df_datacenters, df_energy_prices, df_gdp)
 
-        self.data_frames = (
-            df_datacenters if df_datacenters is not None else fetched_data[0],
-            df_energy_prices if df_energy_prices is not None else fetched_data[1],
-            df_gdp if df_gdp is not None else fetched_data[2],
-        )
-
-    def merge(self) -> pd.DataFrame:
+    def build(self) -> pd.DataFrame:
         """Return merged countries with normalized names and required data."""
-        df_merged = self._merge_all_data()
+        df_merged = self._merge_source_data()
 
         missing_required_data = (
             df_merged[list(COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS)].isna()
@@ -113,9 +93,13 @@ class AllDataMerger:
 
         return df_merged.loc[~incomplete_rows].copy()
 
-    def get_excluded_countries(self) -> dict[str, list[str]]:
+    def get_excluded_countries_by_field(self) -> dict[str, list[str]]:
         """Return countries excluded from analysis, grouped by missing data column."""
-        df_merged = self._merge_all_data()
+        df_merged = self._merge_source_data()
+        return self._get_excluded_countries_by_field(df_merged)
+
+    @staticmethod
+    def _get_excluded_countries_by_field(df_merged: pd.DataFrame) -> dict[str, list[str]]:
         missing_required_data = (
             df_merged[list(COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS)].isna()
         )
@@ -127,7 +111,11 @@ class AllDataMerger:
 
     def get_excluded_countries_with_datacenters(self) -> list[str]:
         """Return excluded countries with at least one recorded datacenter."""
-        df_merged = self._merge_all_data()
+        df_merged = self._merge_source_data()
+        return self._get_excluded_countries_with_datacenters(df_merged)
+
+    @staticmethod
+    def _get_excluded_countries_with_datacenters(df_merged: pd.DataFrame) -> list[str]:
         missing_required_data = (
             df_merged[list(COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS)].isna()
         )
@@ -136,9 +124,10 @@ class AllDataMerger:
 
         return df_merged.loc[excluded & has_datacenters, "country"].tolist()
 
-    def get_merge_report(self) -> dict:
+    def get_exclusion_report(self) -> dict:
         """Return the exclusion audit for the merged country data."""
-        excluded_by_field = self.get_excluded_countries()
+        df_merged = self._merge_source_data()
+        excluded_by_field = self._get_excluded_countries_by_field(df_merged)
         countries_missing_fields = {}
         missing_required_fields = {}
         for field in COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS:
@@ -150,7 +139,9 @@ class AllDataMerger:
             for country in countries:
                 countries_missing_fields.setdefault(country, []).append(field)
 
-        excluded_with_datacenters = self.get_excluded_countries_with_datacenters()
+        excluded_with_datacenters = self._get_excluded_countries_with_datacenters(
+            df_merged,
+        )
         excluded_with_datacenters_set = set(excluded_with_datacenters)
 
         return {
@@ -171,7 +162,7 @@ class AllDataMerger:
             },
         }
 
-    def _merge_all_data(self) -> pd.DataFrame:
+    def _merge_source_data(self) -> pd.DataFrame:
         all_data = self.data_frames
 
         _validate_country_names(all_data)
@@ -193,26 +184,3 @@ class AllDataMerger:
         return df_merged
 
 
-def get_all_data():
-    """Return merged data using the default source parsers."""
-    return AllDataMerger().merge()
-
-
-def _print_excluded_countries(dm: AllDataMerger):
-    excluded_countries = dm.get_excluded_countries()
-    for column, countries in excluded_countries.items():
-        if countries:
-            print(
-                f"Excluded {len(countries)} countries missing {column}: "
-                f"{', '.join(countries)}",
-            )
-
-
-if __name__ == "__main__":
-    data_merger = AllDataMerger()
-    print(data_merger.merge().sort_values("datacenters", ascending=False).to_string())
-    _print_excluded_countries(data_merger)
-    print(
-        "Excluded countries with datacenters: "
-        f"{', '.join(data_merger.get_excluded_countries_with_datacenters())}",
-    )

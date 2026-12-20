@@ -7,4 +7,3 @@ https://data.worldbank.org/indicator/NY.GDP.MKTP.CD
 https://www.worldometers.info/gdp/gdp-by-country/?source=imf\&region=worldwide\&year=2025\&metric=nominal
 
 basically imf + worldbank
-

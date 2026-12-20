@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from gdp.gdp_choropleth import prepare_gdp_data
+from analysis.choropleth.gdp_choropleth import prepare_gdp_data
 
 
 class GDPChoroplethTests(unittest.TestCase):

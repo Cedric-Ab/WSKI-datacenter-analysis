@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from .country_codes import country_to_iso3
+from shared_utils.country_codes import country_to_iso3
 
 
 def prepare_choropleth_data(

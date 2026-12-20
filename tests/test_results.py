@@ -42,6 +42,9 @@ class _MatplotlibFigureStub:
 
 
 class ResultsWriterTests(unittest.TestCase):
+    def test_default_output_root_is_visible_results_directory(self):
+        self.assertEqual(ResultsWriter.DEFAULT_OUTPUT_ROOT, Path("_results"))
+
     def test_writes_supported_artifacts_and_manifest_to_custom_root(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_root = Path(temporary_directory) / "exports"

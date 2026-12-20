@@ -23,10 +23,10 @@ class ResultsManifest(TypedDict):
 
 class ResultsWriter:
     MANIFEST_NAME: str = "manifest.json"
-    DEFAULT_OUTPUT_ROOT: Path = Path("results")
+    DEFAULT_OUTPUT_ROOT: Path = Path("_results")
 
     def __init__(self, output_root: str | Path | None = None) -> None:
-        """Initialize a staged results bundle, defaulting to the ``results`` directory."""
+        """Initialize a staged results bundle, defaulting to the ``_results`` directory."""
         self.output_root: Path = Path(output_root) if output_root is not None else self.DEFAULT_OUTPUT_ROOT
         self.output_root.mkdir(parents=True, exist_ok=True)
         self.run_id: str = self._create_run_id()
