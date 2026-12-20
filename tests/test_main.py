@@ -172,10 +172,15 @@ class MainTests(unittest.TestCase):
                 "countries": ["Italy"],
             })
 
-            with (output_root / "univariate_analysis.json").open(encoding="utf-8") as report_file:
-                statistics = json.load(report_file)
-            self.assertEqual(statistics["datacenters"]["mean"], 5.0)
-            self.assertAlmostEqual(statistics["energy_price"]["mean"], 0.3)
+            with (output_root / "datacenters_univariate_analysis.json").open(encoding="utf-8") as report_file:
+                datacenter_statistics = json.load(report_file)
+            with (output_root / "energy_price_univariate_analysis.json").open(encoding="utf-8") as report_file:
+                energy_price_statistics = json.load(report_file)
+            with (output_root / "gdp_univariate_analysis.json").open(encoding="utf-8") as report_file:
+                gdp_statistics = json.load(report_file)
+            self.assertEqual(datacenter_statistics["mean"], 5.0)
+            self.assertAlmostEqual(energy_price_statistics["mean"], 0.3)
+            self.assertAlmostEqual(gdp_statistics["mean"], 800 / 3)
 
             with (output_root / "correlation_regression_results.json").open(encoding="utf-8") as report_file:
                 analysis_results = json.load(report_file)
@@ -203,7 +208,9 @@ class MainTests(unittest.TestCase):
                 "gdp.csv",
                 "merged_data.csv",
                 "merge_report.json",
-                "univariate_analysis.json",
+                "datacenters_univariate_analysis.json",
+                "energy_price_univariate_analysis.json",
+                "gdp_univariate_analysis.json",
                 "correlation_regression_results.json",
                 "datacenters_vs_energy_price.png",
                 "datacenters_vs_gdp.png",

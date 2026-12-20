@@ -153,8 +153,25 @@ class MainRunner:
             results.write_json("merge_report", exclusion_report)
 
             results.write_json(
-                "univariate_analysis",
-                self._json_safe(univariate_analysis.calculate_statistics(merged_data)),
+                "datacenters_univariate_analysis",
+                self._json_safe(univariate_analysis.calculate_column_statistics(
+                    merged_data,
+                    "datacenters",
+                )),
+            )
+            results.write_json(
+                "energy_price_univariate_analysis",
+                self._json_safe(univariate_analysis.calculate_column_statistics(
+                    merged_data,
+                    "energy_price",
+                )),
+            )
+            results.write_json(
+                "gdp_univariate_analysis",
+                self._json_safe(univariate_analysis.calculate_column_statistics(
+                    merged_data,
+                    "gdp",
+                )),
             )
             evaluation_results = self.run_evaluations(merged_data, results)
             source_comparison_results = self._collect_source_comparisons(results)

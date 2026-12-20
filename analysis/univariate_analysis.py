@@ -94,34 +94,3 @@ def calculate_column_statistics(df: pd.DataFrame, column: str) -> dict[str, floa
     """Calculate univariate statistics for one numeric column."""
     results = UnivariateAnalysis(df, column).calculate()
     return asdict(results)
-
-
-def calculate_statistics(df: pd.DataFrame, columns: list[str] | None = None) -> dict[str, dict[str, float]]:
-    """Calculate univariate statistics for numeric columns.
-
-    Missing values are ignored. Variance and standard deviation use the sample
-    convention (ddof=1); median absolute deviation is unscaled.
-    """
-    if columns is None:
-        data = df.select_dtypes(include="number")
-    else:
-        missing_columns = [column for column in columns if column not in df.columns]
-        if missing_columns:
-            raise ValueError(f"Columns not found: {missing_columns}")
-
-        non_numeric_columns = [
-            column for column in columns
-            if not pd.api.types.is_numeric_dtype(df[column])
-        ]
-        if non_numeric_columns:
-            raise ValueError(f"Columns must be numeric: {non_numeric_columns}")
-
-        data = df[columns]
-
-    if data.shape[1] == 0:
-        raise ValueError("At least one numeric column is required")
-
-    return {
-        column: calculate_column_statistics(data, column)
-        for column in data.columns
-    }
