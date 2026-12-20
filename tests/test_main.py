@@ -57,6 +57,7 @@ class MainTests(unittest.TestCase):
     def test_main_exports_sources_merged_data_and_exclusion_audit(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_root = Path(temporary_directory) / "results"
+            result_writer = main.ResultsWriter(output_root)
             datacenter_map = _PlotlyFigureStub("datacenter")
             energy_price_map = _PlotlyFigureStub("energy_price")
             gdp_map = _PlotlyFigureStub("gdp")
@@ -79,12 +80,14 @@ class MainTests(unittest.TestCase):
                     return_value=gdp_map,
                 ) as create_gdp_map,
                 patch("main.bivariate.plt.show") as show_plot,
+                patch("main.ResultsWriter", side_effect=AssertionError("unexpected writer construction")) as create_writer,
                 warnings.catch_warnings(),
             ):
                 warnings.simplefilter("ignore")
-                result = main.MainRunner(output_root=output_root).run()
+                result = main.MainRunner(result_writer=result_writer).run()
 
             self.assertEqual(result, output_root)
+            create_writer.assert_not_called()
             get_datacenters.assert_called_once_with()
             get_energy_prices.assert_called_once_with()
             get_gdp.assert_called_once_with()

@@ -27,8 +27,8 @@ from analysis.choropleth import (
 
 
 class MainRunner:
-    def __init__(self, output_root=None):
-        self.output_root = output_root
+    def __init__(self, result_writer=None, output_root=None):
+        self.result_writer = result_writer or ResultsWriter(output_root=output_root)
 
     @staticmethod
     def _json_safe(value):
@@ -145,7 +145,7 @@ class MainRunner:
         merged_data = dataset_builder.build()
         exclusion_report = dataset_builder.get_exclusion_report()
 
-        with ResultsWriter(self.output_root) as results:
+        with self.result_writer as results:
             results.write_dataframe("datacenters", datacenters)
             results.write_dataframe("energy_prices", energy_prices)
             results.write_dataframe("gdp", gdp)
