@@ -4,7 +4,8 @@ from shared_utils.results import CompositeResultsWriter
 
 
 class _RecordingResultsWriter:
-    def __init__(self):
+    def __init__(self, publishes_durable_state=True):
+        self.publishes_durable_state = publishes_durable_state
         self.calls = []
 
     def __enter__(self):
@@ -41,8 +42,9 @@ class _RecordingResultsWriter:
 class CompositeResultsWriterTests(unittest.TestCase):
     def test_forwards_artifact_writes_and_lifecycle_to_all_writers(self):
         first_writer = _RecordingResultsWriter()
-        second_writer = _RecordingResultsWriter()
+        second_writer = _RecordingResultsWriter(publishes_durable_state=False)
         writer = CompositeResultsWriter([first_writer, second_writer])
+        self.assertTrue(writer.publishes_durable_state)
         self.assertFalse(hasattr(writer, "output_root"))
         dataframe = object()
         plotly_figure = object()
@@ -73,7 +75,7 @@ class CompositeResultsWriterTests(unittest.TestCase):
 
     def test_context_manager_commits_children_on_success(self):
         first_writer = _RecordingResultsWriter()
-        second_writer = _RecordingResultsWriter()
+        second_writer = _RecordingResultsWriter(publishes_durable_state=False)
         composite = CompositeResultsWriter([first_writer, second_writer])
 
         with composite as writer:
@@ -91,7 +93,7 @@ class CompositeResultsWriterTests(unittest.TestCase):
 
     def test_context_manager_aborts_children_on_exception(self):
         first_writer = _RecordingResultsWriter()
-        second_writer = _RecordingResultsWriter()
+        second_writer = _RecordingResultsWriter(publishes_durable_state=False)
         composite = CompositeResultsWriter([first_writer, second_writer])
 
         with self.assertRaisesRegex(RuntimeError, "write failed"):
@@ -111,6 +113,19 @@ class CompositeResultsWriterTests(unittest.TestCase):
     def test_requires_at_least_one_writer(self):
         with self.assertRaisesRegex(ValueError, "at least one writer"):
             CompositeResultsWriter([])
+
+    def test_rejects_multiple_writers_that_publish_durable_state(self):
+        with self.assertRaisesRegex(ValueError, "at most one writer that publishes durable state"):
+            CompositeResultsWriter([_RecordingResultsWriter(), _RecordingResultsWriter()])
+
+    def test_nested_composite_counts_as_publishing_durable_state(self):
+        inner_composite = CompositeResultsWriter([
+            _RecordingResultsWriter(),
+            _RecordingResultsWriter(publishes_durable_state=False),
+        ])
+
+        with self.assertRaisesRegex(ValueError, "at most one writer that publishes durable state"):
+            CompositeResultsWriter([inner_composite, _RecordingResultsWriter()])
 
 
 if __name__ == "__main__":

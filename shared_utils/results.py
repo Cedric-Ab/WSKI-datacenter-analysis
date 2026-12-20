@@ -23,6 +23,11 @@ class ResultsManifest(TypedDict):
 
 
 class ResultsWriter(Protocol):
+    @property
+    def publishes_durable_state(self) -> bool:
+        """Whether commit publishes durable state that abort cannot roll back."""
+        ...
+
     def __enter__(self) -> ResultsWriter:
         """Return this writer for use as a context manager."""
         ...
@@ -57,6 +62,7 @@ class ResultsWriter(Protocol):
 
 
 class FileResultsWriter(ResultsWriter):
+    publishes_durable_state: bool = True
     MANIFEST_NAME: str = "manifest.json"
     DEFAULT_OUTPUT_ROOT: Path = Path("_results")
 
@@ -306,6 +312,7 @@ class FileResultsWriter(ResultsWriter):
 
 class InteractiveResultsWriter(ResultsWriter):
     """Display results interactively."""
+    publishes_durable_state: bool = False
     DIVIDER_THICK = "=" * 80
     DIVIDER_THIN = "-" * 80
     MAX_DISPLAY_ROWS = 10
@@ -355,8 +362,14 @@ class CompositeResultsWriter(ResultsWriter):
         self.writers = tuple(writers)
         if not self.writers:
             raise ValueError("A composite results writer requires at least one writer")
+        if sum(getattr(writer, "publishes_durable_state", True) for writer in self.writers) > 1:
+            raise ValueError("A composite results writer supports at most one writer that publishes durable state")
         self._active_writers = self.writers
         self._exit_stack: ExitStack | None = None
+
+    @property
+    def publishes_durable_state(self) -> bool:
+        return any(getattr(writer, "publishes_durable_state", True) for writer in self.writers)
 
     def __enter__(self) -> CompositeResultsWriter:
         if self._exit_stack is not None:
