@@ -7,7 +7,7 @@ import unittest
 
 import pandas as pd
 
-from data_analysis import bivariate
+from analysis import bivariate
 
 
 class BivariateTests(unittest.TestCase):

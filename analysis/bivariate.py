@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import scipy.stats
 
-from data_analysis.analysis_base import Analysis, ResultState
+from analysis.analysis_base import Analysis, ResultState
 
 RegressionMethod = Literal["least_squares", "theil_sen"]
 AxisScale = Literal["linear", "log"]

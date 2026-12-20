@@ -12,9 +12,9 @@ import math
 from dataclasses import asdict
 from numbers import Integral, Real
 
-from data_analysis import bivariate
-from data_analysis.all_data import AllDataMerger
-from data_analysis import descriptive_statistics
+from analysis import bivariate
+from analysis.all_data import AllDataMerger
+from analysis import descriptive_statistics
 from parsing import parse_datacenter
 from parsing import parse_energy_prices
 from parsing import parse_gdp

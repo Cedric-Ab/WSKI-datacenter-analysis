@@ -2,7 +2,7 @@ from dataclasses import asdict, dataclass
 
 import pandas as pd
 
-from data_analysis.analysis_base import Analysis, ResultState
+from analysis.analysis_base import Analysis, ResultState
 
 
 @dataclass(frozen=True)

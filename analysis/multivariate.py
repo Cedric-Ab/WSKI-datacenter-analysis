@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 
-from data_analysis.analysis_base import Analysis, ResultState
+from analysis.analysis_base import Analysis, ResultState
 
 
 class _MultivariateResultState:

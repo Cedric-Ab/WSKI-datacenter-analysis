@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from data_analysis import all_data
+from analysis import all_data
 
 
 class AllDataTests(unittest.TestCase):

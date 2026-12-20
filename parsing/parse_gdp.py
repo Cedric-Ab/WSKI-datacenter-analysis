@@ -2,7 +2,7 @@ import os
 
 import pandas as pd
 
-from data_analysis import bivariate
+from analysis import bivariate
 from shared_utils import country_codes
 from shared_utils.df_utils import check_country_names, merge_outer
 from shared_utils.html_table import parse_html_table_rows

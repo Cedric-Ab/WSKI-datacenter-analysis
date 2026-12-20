@@ -1,7 +1,7 @@
 from dataclasses import FrozenInstanceError, dataclass
 import unittest
 
-from data_analysis.analysis_base import Analysis
+from analysis.analysis_base import Analysis
 
 
 @dataclass(frozen=True)
