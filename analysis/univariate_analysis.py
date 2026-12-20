@@ -42,9 +42,10 @@ class _UnivariateAnalysisResultsState:
 
 
 class UnivariateAnalysis(Analysis[UnivariateAnalysisResults]):
-    def __init__(self, df: pd.DataFrame, column: str):
+    def __init__(self, df: pd.DataFrame, column: str, name: str | None = None):
         self.df = df
         self.column = column
+        self.name = column if name is None else name
         self._validate_column()
         self._results = _UnivariateAnalysisResultsState()
 
@@ -88,12 +89,12 @@ class UnivariateAnalysis(Analysis[UnivariateAnalysisResults]):
 
         if writer is not None:
             writer.write_json(
-                f"{self.column}.univariate_analysis",
+                f"{self.name}.univariate_analysis",
                 json_safe(asdict(results)),
             )
             return
 
-        print(f"Univariate analysis for {self.column}")
+        print(f"Univariate analysis for {self.name}")
         for name, value in asdict(results).items():
             print(f"{name} = {value:.8f}")
 

@@ -86,6 +86,27 @@ class UnivariateAnalysisTests(unittest.TestCase):
             },
         )
 
+    def test_explicit_name_is_used_for_report_and_artifact(self):
+        analysis = univariate_analysis.UnivariateAnalysis(
+            self.data,
+            "values",
+            name="custom_name",
+        )
+        self.assertEqual(analysis.calculate().mean, 26.5)
+        output = StringIO()
+        writer = Mock()
+
+        with redirect_stdout(output):
+            analysis.report()
+        analysis.report(writer=writer)
+
+        self.assertIn("Univariate analysis for custom_name", output.getvalue())
+        writer.write_json.assert_called_once()
+        self.assertEqual(
+            writer.write_json.call_args.args[0],
+            "custom_name.univariate_analysis",
+        )
+
     def test_rejects_missing_or_non_numeric_columns(self):
         with self.assertRaisesRegex(ValueError, "Columns not found"):
             univariate_analysis.calculate_column_statistics(self.data, "missing")

@@ -260,7 +260,7 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
             plt.grid(True)
             if writer is not None:
                 writer.write_matplotlib_png(
-                    f"{self.analysis_name}.bivariate_analysis",
+                    f"{self.analysis_name}.plot",
                     figure,
                 )
         finally:
@@ -271,7 +271,7 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
         results = self._require_results()
         if writer is not None:
             writer.write_json(
-                f"{self.analysis_name}.bivariate_analysis",
+                f"{self.analysis_name}.report",
                 json_safe(asdict(results)),
             )
             return

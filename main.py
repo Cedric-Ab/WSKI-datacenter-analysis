@@ -33,36 +33,21 @@ class MainRunner:
     def __init__(self, result_writer: ResultsWriter):
         self.result_writer: ResultsWriter = result_writer
 
-    @classmethod
-    def run_evaluations(cls, dataframe, results):
-        bivariate.BivariateAnalysis(
-            dataframe,
-            bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
-            bivariate.AxisSpec("energy_price"),
-            analysis_name="datacenters_vs_energy_price",
-        ).run(writer=results, regression_method="theil_sen")
-        bivariate.BivariateAnalysis(
-            dataframe,
-            bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
-            bivariate.AxisSpec("gdp", scale="log", regression_scale="log"),
-            analysis_name="datacenters_vs_gdp",
-        ).run(writer=results, regression_method="theil_sen")
-
     @staticmethod
     def _export_choropleths(datacenters, energy_prices, gdp, results):
         datacenter_data = datacenter_choropleth.prepare_datacenter_data(datacenters)
         results.write_plotly_html(
-            "datacenter_choropleth",
+            "datacenters.choropleth",
             datacenter_choropleth.create_datacenter_choropleth(datacenter_data),
         )
         energy_price_data = energy_price_choropleth.prepare_energy_price_data(energy_prices)
         results.write_plotly_html(
-            "energy_price_choropleth",
+            "energy_price.choropleth",
             energy_price_choropleth.create_energy_price_choropleth(energy_price_data),
         )
         gdp_data = gdp_choropleth.prepare_gdp_data(gdp)
         results.write_plotly_html(
-            "gdp_choropleth",
+            "gdp.choropleth",
             gdp_choropleth.create_gdp_choropleth(gdp_data),
         )
 
@@ -80,16 +65,36 @@ class MainRunner:
             merged_data = dataset_builder.build()
             exclusion_report = dataset_builder.get_exclusion_report()
 
-            results.write_dataframe("datacenters", datacenters)
-            results.write_dataframe("energy_prices", energy_prices)
-            results.write_dataframe("gdp", gdp)
-            results.write_dataframe("merged_data", merged_data)
-            results.write_json("merge_report", exclusion_report)
+            for (name, data) in [
+                ("datacenters.data", datacenters),
+                ("energy_price.data", energy_prices),
+                ("gdp.data", gdp),
+            ]:
+                results.write_dataframe(name, data)
 
-            univariate_analysis.UnivariateAnalysis(merged_data, "datacenters").run(writer=results)
-            univariate_analysis.UnivariateAnalysis(merged_data, "energy_price").run(writer=results)
-            univariate_analysis.UnivariateAnalysis(merged_data, "gdp").run(writer=results)
-            self.run_evaluations(merged_data, results)
+            results.write_dataframe("all.data", merged_data)
+            results.write_json("all.exclusion_report", exclusion_report)
+
+            for analysis in [
+                univariate_analysis.UnivariateAnalysis(merged_data, "datacenters"),
+                univariate_analysis.UnivariateAnalysis(merged_data, "energy_price"),
+                univariate_analysis.UnivariateAnalysis(merged_data, "gdp"),
+            ]:
+                analysis.run(writer=results)
+
+            bivariate.BivariateAnalysis(
+                merged_data,
+                bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
+                bivariate.AxisSpec("energy_price"),
+                analysis_name="datacenters_vs_energy_price",
+            ).run(writer=results, regression_method="theil_sen")
+            bivariate.BivariateAnalysis(
+                merged_data,
+                bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
+                bivariate.AxisSpec("gdp", scale="log", regression_scale="log"),
+                analysis_name="datacenters_vs_gdp",
+            ).run(writer=results, regression_method="theil_sen")
+
             self._export_choropleths(datacenters, energy_prices, gdp, results)
 
 
