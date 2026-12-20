@@ -1,0 +1,160 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from shared_utils.results import ResultsWriter
+
+
+class _DataFrameStub:
+    def __init__(self, content):
+        self.content = content
+        self.index_argument = None
+
+    def to_csv(self, path, index=False):
+        self.index_argument = index
+        path.write_text(self.content, encoding="utf-8")
+
+
+class _PlotlyFigureStub:
+    def __init__(self):
+        self.full_html = None
+        self.include_plotlyjs = None
+
+    def write_html(self, path, full_html, include_plotlyjs):
+        self.full_html = full_html
+        self.include_plotlyjs = include_plotlyjs
+        path.write_text(
+            "<html><script>plotly.min.js</script><script>Plotly.newPlot()</script></html>",
+            encoding="utf-8",
+        )
+
+
+class _MatplotlibFigureStub:
+    def __init__(self):
+        self.format = None
+        self.bbox_inches = None
+
+    def savefig(self, path, format, bbox_inches):
+        self.format = format
+        self.bbox_inches = bbox_inches
+        path.write_bytes(b"\x89PNG\r\n\x1a\nresults-writer-test")
+
+
+class ResultsWriterTests(unittest.TestCase):
+    def test_writes_supported_artifacts_and_manifest_to_custom_root(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "exports"
+            writer = ResultsWriter(output_root)
+            table = _DataFrameStub("country,value\nA,1\nB,2\n")
+            plot = _PlotlyFigureStub()
+            matplotlib_figure = _MatplotlibFigureStub()
+
+            csv_path = writer.write_dataframe("table", table)
+            json_path = writer.write_json("report", {"count": 2, "excluded": ["C"]})
+            html_path = writer.write_plotly_html("map", plot)
+            png_path = writer.write_matplotlib_png("analysis", matplotlib_figure)
+
+            self.assertFalse(csv_path.exists())
+            self.assertEqual(writer.commit(), output_root)
+
+            self.assertEqual(csv_path.read_text(encoding="utf-8"), table.content)
+            with json_path.open(encoding="utf-8") as report_file:
+                self.assertEqual(json.load(report_file), {"count": 2, "excluded": ["C"]})
+            self.assertIn("Plotly.newPlot", html_path.read_text(encoding="utf-8"))
+            self.assertIn("plotly.min.js", html_path.read_text(encoding="utf-8").lower())
+            self.assertEqual(png_path.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertFalse(table.index_argument)
+            self.assertTrue(plot.full_html)
+            self.assertTrue(plot.include_plotlyjs)
+            self.assertEqual(matplotlib_figure.format, "png")
+
+            manifest = json.loads((output_root / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["run_id"], writer.run_id)
+            self.assertEqual(
+                manifest["artifacts"],
+                ["table.csv", "report.json", "map.html", "analysis.png"],
+            )
+
+    def test_archives_previous_bundle_and_preserves_unmanaged_files_and_archives(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            first_writer = ResultsWriter(output_root)
+            first_writer.write_dataframe("old-table", _DataFrameStub("value\n1\n"))
+            first_writer.write_json("old-report", {"run": "old"})
+            first_writer.commit()
+            first_run_id = first_writer.run_id
+
+            unrelated_file = output_root / "notes.txt"
+            unrelated_file.write_text("keep", encoding="utf-8")
+            existing_archive = output_root / "older-run"
+            existing_archive.mkdir()
+            archive_marker = existing_archive / "keep.txt"
+            archive_marker.write_text("archive stays", encoding="utf-8")
+
+            second_writer = ResultsWriter(output_root)
+            second_writer.write_dataframe("new-table", _DataFrameStub("value\n2\n"))
+            second_writer.commit()
+
+            archived_run = output_root / first_run_id
+            self.assertTrue((archived_run / "manifest.json").is_file())
+            self.assertTrue((archived_run / "old-table.csv").is_file())
+            self.assertTrue((archived_run / "old-report.json").is_file())
+            self.assertFalse((output_root / "old-table.csv").exists())
+            self.assertEqual((output_root / "new-table.csv").read_text(encoding="utf-8"), "value\n2\n")
+            self.assertEqual(unrelated_file.read_text(encoding="utf-8"), "keep")
+            self.assertEqual(archive_marker.read_text(encoding="utf-8"), "archive stays")
+
+    def test_aborted_bundle_does_not_change_the_active_results(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            first_writer = ResultsWriter(output_root)
+            first_writer.write_json("report", {"version": 1})
+            first_writer.commit()
+            active_manifest = (output_root / "manifest.json").read_text(encoding="utf-8")
+
+            with self.assertRaises(RuntimeError):
+                with ResultsWriter(output_root) as writer:
+                    writer.write_json("report", {"version": 2})
+                    raise RuntimeError("generation failed")
+
+            self.assertEqual((output_root / "manifest.json").read_text(encoding="utf-8"), active_manifest)
+            self.assertEqual(json.loads((output_root / "report.json").read_text(encoding="utf-8")), {"version": 1})
+            self.assertEqual(list(output_root.glob("*/manifest.json")), [])
+
+    def test_rejects_unsafe_or_conflicting_artifact_names(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            writer = ResultsWriter(Path(temporary_directory) / "results")
+            table = _DataFrameStub("value\n1\n")
+
+            with self.assertRaises(ValueError):
+                writer.write_dataframe("nested/table.csv", table)
+            writer.write_dataframe("table", table)
+            with self.assertRaises(ValueError):
+                writer.write_dataframe("TABLE.csv", table)
+            with self.assertRaises(ValueError):
+                writer.write_json("manifest.json", {})
+            writer.abort()
+
+    def test_rejects_invalid_previous_manifest_paths_and_missing_artifacts(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            writer = ResultsWriter(output_root)
+            manifest_path = output_root / "manifest.json"
+            invalid_manifests = [
+                ({"run_id": "../outside", "artifacts": []}, ValueError),
+                ({"run_id": "run-id", "artifacts": ["../outside.csv"]}, ValueError),
+                ({"run_id": "run-id", "artifacts": ["missing.csv"]}, FileNotFoundError),
+            ]
+
+            for manifest, expected_exception in invalid_manifests:
+                with self.subTest(manifest=manifest):
+                    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                    with self.assertRaises(expected_exception):
+                        writer._read_previous_manifest()
+
+            writer.abort()
+
+
+if __name__ == "__main__":
+    unittest.main()
