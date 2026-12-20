@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 
-from datacenters.datacenter_choropleth import (
+from analysis.datacenter_choropleth import (
     create_datacenter_choropleth,
     prepare_datacenter_data,
 )

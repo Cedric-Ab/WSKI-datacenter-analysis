@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 
-from energy_prices.energy_price_choropleth import (
+from analysis.energy_price_choropleth import (
     create_energy_price_choropleth,
     prepare_energy_price_data,
 )

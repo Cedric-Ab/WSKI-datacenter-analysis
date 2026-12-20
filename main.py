@@ -18,10 +18,8 @@ from analysis import descriptive_statistics
 from parsing import parse_datacenter
 from parsing import parse_energy_prices
 from parsing import parse_gdp
-from datacenters import datacenter_choropleth
-from energy_prices import energy_price_choropleth
-from gdp import gdp_choropleth
 from shared_utils.results import ResultsWriter
+from analysis import datacenter_choropleth, energy_price_choropleth, gdp_choropleth
 
 
 class MainRunner:
