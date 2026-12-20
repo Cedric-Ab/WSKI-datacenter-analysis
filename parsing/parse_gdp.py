@@ -140,13 +140,20 @@ def parse_worldometers() -> pd.DataFrame:
     with open(path_raw_data_worldometers, "r", encoding="utf-8") as raw_file:
         raw_data = raw_file.read()
 
-    rows = parse_html_table_rows(raw_data)
-    data = [(row[1], row[2]) for row in rows if len(row) >= 3 and row[1] and row[2]]
+    rows = parse_html_table_rows(raw_data, prefer_data_order=False)
+    data = [
+        (row[1], row[3] if len(row) > 3 and row[3] else row[2])
+        for row in rows
+        if len(row) >= 3 and row[1] and row[2]
+    ]
     if not data:
         raise ValueError(f"No country and GDP rows found in {path_raw_data_worldometers}")
 
     df = pd.DataFrame(data, columns=["country", "gdp"])
-    df["gdp"] = pd.to_numeric(df["gdp"].str.replace(",", "", regex=False), errors="coerce")
+    df["gdp"] = pd.to_numeric(
+        df["gdp"].str.replace(r"[$,]", "", regex=True),
+        errors="coerce",
+    )
     df = df.dropna(subset=["gdp"])
     if df.empty:
         raise ValueError(f"No numeric GDP values found in {path_raw_data_worldometers}")

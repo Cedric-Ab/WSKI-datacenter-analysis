@@ -2,8 +2,9 @@ from html.parser import HTMLParser
 
 
 class _TableParser(HTMLParser):
-    def __init__(self):
+    def __init__(self, prefer_data_order=True):
         super().__init__(convert_charrefs=True)
+        self.prefer_data_order = prefer_data_order
         self.rows = []
         self.row = None
         self.cell = None
@@ -30,16 +31,15 @@ class _TableParser(HTMLParser):
             self.rows.append(self.row)
             self.row = None
 
-    @staticmethod
-    def _cell_value(cell):
-        value = cell["data_order"]
+    def _cell_value(self, cell):
+        value = cell["data_order"] if self.prefer_data_order else None
         if value is None:
             value = " ".join("".join(cell["text"]).split())
         return value.strip()
 
 
-def parse_html_table_rows(raw_html):
-    parser = _TableParser()
+def parse_html_table_rows(raw_html, prefer_data_order=True):
+    parser = _TableParser(prefer_data_order)
     parser.feed(raw_html)
     parser.close()
     return parser.rows

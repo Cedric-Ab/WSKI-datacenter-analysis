@@ -37,19 +37,20 @@ class HtmlParserTests(unittest.TestCase):
         with patch.object(parse_datacenter, "open", mock_open(read_data=html), create=True):
             self.assertEqual(parse_datacenter.parse_raw_html_data(), [("United States", "12")])
 
-    def test_worldometers_parser_uses_data_order_without_markup_assumptions(self):
+    def test_worldometers_parser_uses_displayed_gdp_when_data_order_is_inconsistent(self):
         html = """
         <tr data-index='0' class='country-row' id='example'>
             <td>1</td>
-            <td data-order='United States' class='text-start'><a href='/country/example'>United States</a></td>
-            <td data-order='1234' class='numeric'>$1,234</td>
+            <td data-order='Germany' class='text-start'><a href='/country/example'>Germany</a></td>
+            <td data-order='51155940000000000' class='numeric'>$5.12 trillion</td>
+            <td class='numeric'>$5,115,594,000,000</td>
         </tr>
         """
 
         with patch.object(parse_gdp, "open", mock_open(read_data=html), create=True):
             df = parse_gdp.parse_worldometers()
 
-        self.assertEqual(df[["country", "gdp"]].values.tolist(), [["United States", 1234]])
+        self.assertEqual(df[["country", "gdp"]].values.tolist(), [["Germany", 5115594000000]])
 
     def test_html_parsers_reject_empty_tables(self):
         with patch.object(parse_datacenter, "open", mock_open(read_data="<table></table>"), create=True):
