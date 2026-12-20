@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from shared_utils.results import ResultsWriter
 
@@ -108,6 +109,55 @@ class ResultsWriterTests(unittest.TestCase):
             self.assertEqual(unrelated_file.read_text(encoding="utf-8"), "keep")
             self.assertEqual(archive_marker.read_text(encoding="utf-8"), "archive stays")
 
+    def test_replaces_and_archives_existing_managed_artifact(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            first_writer = ResultsWriter(output_root)
+            first_writer.write_json("report", {"version": 1})
+            first_writer.commit()
+
+            second_writer = ResultsWriter(output_root)
+            second_writer.write_json("report", {"version": 2})
+            second_writer.commit()
+
+            archived_run = output_root / first_writer.run_id
+            self.assertEqual(
+                json.loads((output_root / "report.json").read_text(encoding="utf-8")),
+                {"version": 2},
+            )
+            self.assertEqual(
+                json.loads((archived_run / "report.json").read_text(encoding="utf-8")),
+                {"version": 1},
+            )
+            self.assertEqual(
+                json.loads((output_root / "manifest.json").read_text(encoding="utf-8")),
+                {"run_id": second_writer.run_id, "artifacts": ["report.json"]},
+            )
+            self.assertEqual(
+                json.loads((archived_run / "manifest.json").read_text(encoding="utf-8")),
+                {"run_id": first_writer.run_id, "artifacts": ["report.json"]},
+            )
+
+    def test_refuses_to_replace_unmanaged_output(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            output_root.mkdir()
+            unmanaged_file = output_root / "report.json"
+            unmanaged_file.write_text("keep unmanaged content", encoding="utf-8")
+            writer = ResultsWriter(output_root)
+            writer.write_json("report", {"version": 1})
+
+            with self.assertRaisesRegex(FileExistsError, "unmanaged output"):
+                writer.commit()
+
+            self.assertEqual(
+                unmanaged_file.read_text(encoding="utf-8"),
+                "keep unmanaged content",
+            )
+            self.assertFalse((output_root / "manifest.json").exists())
+            self.assertEqual(list(output_root.glob("*/manifest.json")), [])
+            self.assertFalse(writer._staging_dir.exists())
+
     def test_aborted_bundle_does_not_change_the_active_results(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_root = Path(temporary_directory) / "results"
@@ -124,6 +174,70 @@ class ResultsWriterTests(unittest.TestCase):
             self.assertEqual((output_root / "manifest.json").read_text(encoding="utf-8"), active_manifest)
             self.assertEqual(json.loads((output_root / "report.json").read_text(encoding="utf-8")), {"version": 1})
             self.assertEqual(list(output_root.glob("*/manifest.json")), [])
+
+    def test_commit_failure_during_archiving_restores_active_bundle(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            first_writer = ResultsWriter(output_root)
+            first_writer.write_json("report", {"version": 1})
+            first_writer.commit()
+            active_manifest = (output_root / "manifest.json").read_text(encoding="utf-8")
+
+            second_writer = ResultsWriter(output_root)
+            second_writer.write_json("report", {"version": 2})
+
+            def fail_after_archiving_manifest(previous_manifest, archive_dir, moved_previous_files):
+                archive_dir.mkdir()
+                source = output_root / ResultsWriter.MANIFEST_NAME
+                archived = archive_dir / ResultsWriter.MANIFEST_NAME
+                source.replace(archived)
+                moved_previous_files.append((archived, source))
+                raise OSError("archive failed")
+
+            with patch.object(
+                second_writer,
+                "_archive_previous_bundle",
+                side_effect=fail_after_archiving_manifest,
+            ):
+                with self.assertRaisesRegex(OSError, "archive failed"):
+                    second_writer.commit()
+
+            self.assertEqual((output_root / "manifest.json").read_text(encoding="utf-8"), active_manifest)
+            self.assertEqual(json.loads((output_root / "report.json").read_text(encoding="utf-8")), {"version": 1})
+            self.assertEqual(list(output_root.glob("*/manifest.json")), [])
+            self.assertFalse(second_writer._staging_dir.exists())
+
+    def test_commit_failure_during_promotion_restores_active_bundle(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            first_writer = ResultsWriter(output_root)
+            first_writer.write_json("report", {"version": 1})
+            first_writer.commit()
+            active_manifest = (output_root / "manifest.json").read_text(encoding="utf-8")
+
+            second_writer = ResultsWriter(output_root)
+            second_writer.write_json("new-report", {"version": 2})
+
+            def fail_after_promoting_first_artifact(promoted_files):
+                source = second_writer._staging_dir / second_writer._artifacts[0]
+                destination = output_root / source.name
+                source.replace(destination)
+                promoted_files.append(destination)
+                raise OSError("promotion failed")
+
+            with patch.object(
+                second_writer,
+                "_promote_staged_bundle",
+                side_effect=fail_after_promoting_first_artifact,
+            ):
+                with self.assertRaisesRegex(OSError, "promotion failed"):
+                    second_writer.commit()
+
+            self.assertEqual((output_root / "manifest.json").read_text(encoding="utf-8"), active_manifest)
+            self.assertEqual(json.loads((output_root / "report.json").read_text(encoding="utf-8")), {"version": 1})
+            self.assertFalse((output_root / "new-report.json").exists())
+            self.assertEqual(list(output_root.glob("*/manifest.json")), [])
+            self.assertFalse(second_writer._staging_dir.exists())
 
     def test_rejects_unsafe_or_conflicting_artifact_names(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
