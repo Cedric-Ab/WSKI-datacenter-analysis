@@ -1,6 +1,6 @@
 import pandas as pd
 
-from energy_prices import parse_energy_prices
+from parsing import parse_energy_prices
 from shared_utils.choropleth import create_choropleth, prepare_choropleth_data
 
 

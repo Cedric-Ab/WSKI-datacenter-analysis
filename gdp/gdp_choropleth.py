@@ -1,6 +1,6 @@
 import pandas as pd
 
-from gdp import parse_gdp
+from parsing import parse_gdp
 from shared_utils.choropleth import create_choropleth, prepare_choropleth_data
 
 

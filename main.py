@@ -15,12 +15,12 @@ from numbers import Integral, Real
 from data_analysis import bivariate
 from data_analysis.all_data import AllDataMerger
 from data_analysis import descriptive_statistics
+from parsing import parse_datacenter
+from parsing import parse_energy_prices
+from parsing import parse_gdp
 from datacenters import datacenter_choropleth
-from datacenters import parse_datacenter
 from energy_prices import energy_price_choropleth
-from energy_prices import parse_energy_prices
 from gdp import gdp_choropleth
-from gdp import parse_gdp
 from shared_utils.results import ResultsWriter
 
 

@@ -2,9 +2,9 @@ import warnings
 
 import pandas as pd
 
-from datacenters import parse_datacenter
-from energy_prices import parse_energy_prices
-from gdp import parse_gdp
+from parsing import parse_datacenter
+from parsing import parse_energy_prices
+from parsing import parse_gdp
 from shared_utils.country_codes import normalize_country_name
 from shared_utils.df_utils import check_country_names, merge_outer
 

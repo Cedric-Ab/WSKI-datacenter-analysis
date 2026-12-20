@@ -1,6 +1,6 @@
 import pandas as pd
 
-from datacenters import parse_datacenter
+from parsing import parse_datacenter
 from shared_utils.choropleth import create_choropleth, prepare_choropleth_data
 
 

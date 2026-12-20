@@ -4,9 +4,9 @@ import unittest
 
 import pandas as pd
 
-import datacenters.parse_datacenter as parse_datacenter
-import energy_prices.parse_energy_prices as parse_energy_prices
-import gdp.parse_gdp as parse_gdp
+import parsing.parse_datacenter as parse_datacenter
+import parsing.parse_energy_prices as parse_energy_prices
+import parsing.parse_gdp as parse_gdp
 
 
 class DatacenterParserTests(unittest.TestCase):
