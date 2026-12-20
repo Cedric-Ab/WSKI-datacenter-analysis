@@ -13,7 +13,7 @@ from dataclasses import asdict
 from numbers import Integral, Real
 
 from analysis import bivariate
-from analysis.all_data import AllDataMerger
+from analysis.country_dataset import CountryDatasetBuilder
 from analysis import descriptive_statistics
 from parsing import parse_datacenter
 from parsing import parse_energy_prices
@@ -133,20 +133,20 @@ class MainRunner:
         energy_prices = parse_energy_prices.get_data()
         gdp = parse_gdp.get_data()
 
-        data_merger = AllDataMerger(
+        dataset_builder = CountryDatasetBuilder(
             df_datacenters=datacenters,
             df_energy_prices=energy_prices,
             df_gdp=gdp,
         )
-        merged_data = data_merger.merge()
-        merge_report = data_merger.get_merge_report()
+        merged_data = dataset_builder.build()
+        exclusion_report = dataset_builder.get_exclusion_report()
 
         with ResultsWriter(self.output_root) as results:
             results.write_dataframe("datacenters", datacenters)
             results.write_dataframe("energy_prices", energy_prices)
             results.write_dataframe("gdp", gdp)
             results.write_dataframe("merged_data", merged_data)
-            results.write_json("merge_report", merge_report)
+            results.write_json("merge_report", exclusion_report)
             results.write_json(
                 "descriptive_statistics",
                 self._json_safe(descriptive_statistics.calculate_statistics(merged_data)),
