@@ -5,9 +5,8 @@ import pandas as pd
 from shared_utils import country_codes
 from shared_utils.html_table import parse_html_table_rows
 
-path_raw_data = "raw-html-data.txt"
-
-path_raw_data = os.path.join(os.path.dirname(__file__), path_raw_data)
+path_raw_data = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "datacenters",
+                             "raw-html-data.txt")
 
 
 def parse_raw_html_data():

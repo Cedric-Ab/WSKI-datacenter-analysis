@@ -1,4 +1,5 @@
 from unittest.mock import mock_open, patch
+from pathlib import Path
 import unittest
 
 import pandas as pd
@@ -9,6 +10,21 @@ import gdp.parse_gdp as parse_gdp
 
 
 class DatacenterParserTests(unittest.TestCase):
+    def test_source_data_files_live_in_the_data_directory(self):
+        paths = [
+            parse_datacenter.path_raw_data,
+            parse_energy_prices.path_raw_data_bestbroad_banddeals,
+            parse_energy_prices.path_raw_data_statista,
+            parse_gdp.path_raw_data_kaggle,
+            parse_gdp.path_raw_data_worldbank,
+            parse_gdp.path_raw_data_worldometers,
+        ]
+
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertEqual(Path(path).parent.parent.name, "data")
+                self.assertTrue(Path(path).is_file())
+
     def test_get_data_normalizes_country_names_and_counts(self):
         html = """
         <table>

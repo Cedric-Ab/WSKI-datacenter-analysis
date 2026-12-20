@@ -10,8 +10,9 @@ path_raw_data_bestbroad_banddeals = "bestbroad-banddeals-global-electricity-per-
 path_raw_data_statista = ("statista-strompreise_privater_haushalte_in_ausgewahlten_landern_weltweit"
                           "_im_jahr_2025_in_us-dollar_pro_kilowattstunde.xlsx")
 
-path_raw_data_bestbroad_banddeals = os.path.join(os.path.dirname(__file__), path_raw_data_bestbroad_banddeals)
-path_raw_data_statista = os.path.join(os.path.dirname(__file__), path_raw_data_statista)
+data_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "energy_prices")
+path_raw_data_bestbroad_banddeals = os.path.join(data_dir, path_raw_data_bestbroad_banddeals)
+path_raw_data_statista = os.path.join(data_dir, path_raw_data_statista)
 
 
 def parse_bestbroad_banddeals():

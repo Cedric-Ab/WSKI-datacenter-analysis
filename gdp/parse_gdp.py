@@ -11,9 +11,10 @@ path_raw_data_kaggle = "kaggle-Countries_by_gdp.csv"
 path_raw_data_worldbank = "worldbank-API_NY.GDP.MKTP.CD_DS2_en_excel_v2_255534.xls"
 path_raw_data_worldometers = "worldometers_raw_data.txt"
 
-path_raw_data_kaggle = os.path.join(os.path.dirname(__file__), path_raw_data_kaggle)
-path_raw_data_worldbank = os.path.join(os.path.dirname(__file__), path_raw_data_worldbank)
-path_raw_data_worldometers = os.path.join(os.path.dirname(__file__), path_raw_data_worldometers)
+data_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "gdp")
+path_raw_data_kaggle = os.path.join(data_dir, path_raw_data_kaggle)
+path_raw_data_worldbank = os.path.join(data_dir, path_raw_data_worldbank)
+path_raw_data_worldometers = os.path.join(data_dir, path_raw_data_worldometers)
 
 
 def parse_kaggle() -> pd.DataFrame:
