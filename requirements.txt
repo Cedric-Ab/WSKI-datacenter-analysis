@@ -3,5 +3,6 @@ numpy
 openpyxl
 pandas
 plotly
+pycountry
 scipy
 xlrd

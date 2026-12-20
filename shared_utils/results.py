@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeAlias, TypeGuard, TypedDict, Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeGuard, TypedDict
 
 if TYPE_CHECKING:
     import matplotlib.figure
@@ -21,25 +22,62 @@ class ResultsManifest(TypedDict):
     artifacts: list[str]
 
 
-class ResultsWriter:
+class ResultsWriter(Protocol):
+    @property
+    def publishes_durable_state(self) -> bool:
+        """Whether commit publishes durable state that abort cannot roll back."""
+        ...
+
+    def __enter__(self) -> ResultsWriter:
+        """Return this writer for use as a context manager."""
+        ...
+
+    def __exit__(self, exception_type, exception, traceback) -> bool | None:
+        """Commit staged artifacts on success or discard them when the context fails."""
+        ...
+
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
+        """Stage or display a DataFrame as a CSV."""
+        ...
+
+    def write_json(self, name: str, data: JsonValue) -> None:
+        """Stage or display JSON-serializable data."""
+        ...
+
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        """Stage or display a Plotly figure as standalone HTML."""
+        ...
+
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+        """Stage or display a Matplotlib figure as a PNG."""
+        ...
+
+    def commit(self) -> None:
+        """Publish the staged results bundle."""
+        ...
+
+    def abort(self) -> None:
+        """Discard staged artifacts without changing the active results bundle."""
+        ...
+
+
+class FileResultsWriter(ResultsWriter):
+    publishes_durable_state: bool = True
     MANIFEST_NAME: str = "manifest.json"
     DEFAULT_OUTPUT_ROOT: Path = Path("_results")
 
     def __init__(self, output_root: str | Path | None = None) -> None:
-        """Initialize a staged results bundle, defaulting to the ``_results`` directory."""
         self.output_root: Path = Path(output_root) if output_root is not None else self.DEFAULT_OUTPUT_ROOT
         self.output_root.mkdir(parents=True, exist_ok=True)
         self.run_id: str = self._create_run_id()
-        self._staging_dir: Path = Path(tempfile.mkdtemp(prefix=".results-staging-", dir=self.output_root))
+        self._staging_dir: Path | None = None
         self._artifacts: list[str] = []
         self._committed: bool = False
 
-    def __enter__(self) -> ResultsWriter:
-        """Return this writer for use as a context manager."""
+    def __enter__(self) -> FileResultsWriter:
         return self
 
     def __exit__(self, exception_type, exception, traceback) -> bool:
-        """Commit staged artifacts on success or discard them when the context fails."""
         if exception_type is None:
             if not self._committed:
                 self.commit()
@@ -61,36 +99,27 @@ class ResultsWriter:
             manifest = json.load(input_file)
         return manifest
 
-    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> Path:
-        """Stage a DataFrame as a CSV and return its eventual output path."""
-        return self._write_artifact(name, ".csv", lambda path: dataframe.to_csv(path, index=False))
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
+        self._write_artifact(name, ".csv", lambda path: dataframe.to_csv(path, index=False))
 
-    def write_csv(self, name: str, dataframe: pandas.DataFrame) -> Path:
-        """Stage a DataFrame as a CSV using the ``write_dataframe`` interface."""
-        return self.write_dataframe(name, dataframe)
+    def write_json(self, name: str, data: JsonValue) -> None:
+        self._write_artifact(name, ".json", lambda path: self._json_write(path, data))
 
-    def write_json(self, name: str, data: JsonValue) -> Path:
-        """Stage JSON-serializable data and return its eventual output path."""
-        return self._write_artifact(name, ".json", lambda path: self._json_write(path, data))
-
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> Path:
-        """Stage a standalone HTML export of a Plotly figure."""
-        return self._write_artifact(
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        self._write_artifact(
             name,
             ".html",
             lambda path: figure.write_html(path, full_html=True, include_plotlyjs=True),
         )
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> Path:
-        """Stage a Matplotlib figure as a PNG."""
-        return self._write_artifact(
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+        self._write_artifact(
             name,
             ".png",
             lambda path: figure.savefig(path, format="png", bbox_inches="tight"),
         )
 
-    def commit(self) -> Path:
-        """Publish the staged bundle and archive the previous managed bundle, if any."""
+    def commit(self) -> None:
         if self._committed:
             raise RuntimeError("This results bundle has already been committed")
 
@@ -112,20 +141,24 @@ class ResultsWriter:
 
         self._committed = True
         self._remove_staging_dir()
-        return self.output_root
 
     def abort(self) -> None:
-        """Discard staged artifacts without changing the active results bundle."""
-        if not self._committed and self._staging_dir.exists():
+        if not self._committed and self._staging_dir is not None and self._staging_dir.exists():
             self._remove_staging_dir()
 
     def _remove_staging_dir(self) -> None:
-        shutil.rmtree(self._staging_dir, ignore_errors=True)
+        if self._staging_dir is not None:
+            shutil.rmtree(self._staging_dir, ignore_errors=True)
+
+    def _ensure_staging_dir(self) -> Path:
+        if self._staging_dir is None:
+            self._staging_dir = Path(tempfile.mkdtemp(prefix=".results-staging-", dir=self.output_root))
+        return self._staging_dir
 
     def _write_manifest(self) -> None:
         # Schema: {"run_id": "<run ID>", "artifacts": ["<managed filename>", ...]}.
         manifest = {"run_id": self.run_id, "artifacts": list(self._artifacts)}
-        manifest_path = self._staging_dir / self.MANIFEST_NAME
+        manifest_path = self._ensure_staging_dir() / self.MANIFEST_NAME
         self._json_write(manifest_path, manifest)
 
     def _validate_output_destinations(self, previous_manifest: ResultsManifest | None) -> None:
@@ -151,13 +184,14 @@ class ResultsWriter:
             moved_previous_files.append((archived, source))
 
     def _promote_staged_bundle(self, promoted_files: list[Path]) -> None:
+        staging_dir = self._ensure_staging_dir()
         for artifact in self._artifacts:
-            source = self._staging_dir / artifact
+            source = staging_dir / artifact
             destination = self.output_root / artifact
             source.replace(destination)
             promoted_files.append(destination)
 
-        staged_manifest = self._staging_dir / self.MANIFEST_NAME
+        staged_manifest = staging_dir / self.MANIFEST_NAME
         manifest_destination = self.output_root / self.MANIFEST_NAME
         staged_manifest.replace(manifest_destination)
         promoted_files.append(manifest_destination)
@@ -185,12 +219,12 @@ class ResultsWriter:
             raise ValueError(f"{self.MANIFEST_NAME} is reserved for the bundle manifest")
         if any(filename.casefold() == artifact.casefold() for artifact in self._artifacts):
             raise ValueError(f"Duplicate artifact name: {filename}")
-        return self._staging_dir / filename
+        return self._ensure_staging_dir() / filename
 
     def _write_artifact(
         self, name: str, extension: str,
         write: Callable[[Path], Any],
-    ) -> Path:
+    ) -> None:
         path = self._prepare_artifact(name, extension)
         try:
             write(path)
@@ -199,14 +233,13 @@ class ResultsWriter:
                 path.unlink()
             raise
         self._artifacts.append(path.name)
-        return self.output_root / path.name
 
     @staticmethod
     def _validate_filename(name: object, extension: str) -> str:
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Artifact names must be non-empty strings")
         filename = name.strip()
-        if not ResultsWriter._is_safe_path_component(filename) or filename.endswith((".", " ")):
+        if not FileResultsWriter._is_safe_path_component(filename) or filename.endswith((".", " ")):
             raise ValueError("Artifacts must be written directly in the output root")
         suffix = Path(filename).suffix
         if suffix:
@@ -282,3 +315,114 @@ class ResultsWriter:
             run_id = f"{timestamp}-{suffix}"
             suffix += 1
         return run_id
+
+
+class InteractiveResultsWriter(ResultsWriter):
+    """Display results interactively."""
+    publishes_durable_state: bool = False
+    DIVIDER_THICK = "=" * 80
+    DIVIDER_THIN = "-" * 80
+    MAX_DISPLAY_ROWS = 10
+
+    def __enter__(self) -> InteractiveResultsWriter:
+        return self
+
+    def __exit__(self, exception_type, exception, traceback) -> bool:
+        return False
+
+    @staticmethod
+    def _print_section(name: str, content: str) -> None:
+        title = name.replace("_", " ").upper()
+        print(f"{InteractiveResultsWriter.DIVIDER_THICK}\n{title}\n{InteractiveResultsWriter.DIVIDER_THIN}\n{content}\n")
+
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
+        displayed_dataframe = dataframe.head(self.MAX_DISPLAY_ROWS)
+        content = displayed_dataframe.to_string(index=False)
+        omitted_rows = len(dataframe) - len(displayed_dataframe)
+        if omitted_rows:
+            content += f"\n... {omitted_rows} additional rows not shown"
+        self._print_section(name, content)
+
+    def write_json(self, name: str, data: JsonValue) -> None:
+        self._print_section(name, json.dumps(data, ensure_ascii=False, indent=2))
+
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        figure.show()
+
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+        from matplotlib import pyplot
+
+        figure.show()
+        pyplot.show(block=True)
+
+    def commit(self) -> None:
+        pass
+
+    def abort(self) -> None:
+        pass
+
+
+class CompositeResultsWriter(ResultsWriter):
+    """Forward result output and lifecycle operations to multiple writers."""
+
+    def __init__(self, writers: Iterable[ResultsWriter]) -> None:
+        self.writers = tuple(writers)
+        if not self.writers:
+            raise ValueError("A composite results writer requires at least one writer")
+        if sum(getattr(writer, "publishes_durable_state", True) for writer in self.writers) > 1:
+            raise ValueError("A composite results writer supports at most one writer that publishes durable state")
+        self._active_writers = self.writers
+        self._exit_stack: ExitStack | None = None
+
+    @property
+    def publishes_durable_state(self) -> bool:
+        return any(getattr(writer, "publishes_durable_state", True) for writer in self.writers)
+
+    def __enter__(self) -> CompositeResultsWriter:
+        if self._exit_stack is not None:
+            raise RuntimeError("This composite results writer is already active")
+        exit_stack = ExitStack()
+        try:
+            self._active_writers = tuple(
+                exit_stack.enter_context(writer) for writer in self.writers
+            )
+        except BaseException as exception:
+            exit_stack.__exit__(type(exception), exception, exception.__traceback__)
+            self._active_writers = self.writers
+            raise
+        self._exit_stack = exit_stack
+        return self
+
+    def __exit__(self, exception_type, exception, traceback) -> bool:
+        if self._exit_stack is None:
+            return False
+        exit_stack = self._exit_stack
+        self._exit_stack = None
+        try:
+            return exit_stack.__exit__(exception_type, exception, traceback)
+        finally:
+            self._active_writers = self.writers
+
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
+        for writer in self._active_writers:
+            writer.write_dataframe(name, dataframe)
+
+    def write_json(self, name: str, data: JsonValue) -> None:
+        for writer in self._active_writers:
+            writer.write_json(name, data)
+
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        for writer in self._active_writers:
+            writer.write_plotly_html(name, figure)
+
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+        for writer in self._active_writers:
+            writer.write_matplotlib_png(name, figure)
+
+    def commit(self) -> None:
+        for writer in self._active_writers:
+            writer.commit()
+
+    def abort(self) -> None:
+        for writer in reversed(self._active_writers):
+            writer.abort()

@@ -13,22 +13,22 @@ from dataclasses import asdict
 from numbers import Integral, Real
 
 from analysis import bivariate
-from analysis.country_dataset import CountryDatasetBuilder
 from analysis import descriptive_statistics
-from parsing import parse_datacenter
-from parsing import parse_energy_prices
-from parsing import parse_gdp
-from shared_utils.results import ResultsWriter
 from analysis.choropleth import (
     datacenter_choropleth,
     energy_price_choropleth,
     gdp_choropleth,
 )
+from analysis.country_dataset import CountryDatasetBuilder
+from parsing import parse_datacenter
+from parsing import parse_energy_prices
+from parsing import parse_gdp
+from shared_utils.results import ResultsWriter, InteractiveResultsWriter, FileResultsWriter, CompositeResultsWriter
 
 
 class MainRunner:
-    def __init__(self, output_root=None):
-        self.output_root = output_root
+    def __init__(self, result_writer: ResultsWriter):
+        self.result_writer: ResultsWriter = result_writer
 
     @staticmethod
     def _json_safe(value):
@@ -132,25 +132,26 @@ class MainRunner:
             gdp_choropleth.create_gdp_choropleth(gdp_data),
         )
 
-    def run(self):
-        datacenters = parse_datacenter.get_data()
-        energy_prices = parse_energy_prices.get_data()
-        gdp = parse_gdp.get_data()
+    def run(self) -> None:
+        with self.result_writer as results:
+            datacenters = parse_datacenter.get_data()
+            energy_prices = parse_energy_prices.get_data()
+            gdp = parse_gdp.get_data()
 
-        dataset_builder = CountryDatasetBuilder(
-            df_datacenters=datacenters,
-            df_energy_prices=energy_prices,
-            df_gdp=gdp,
-        )
-        merged_data = dataset_builder.build()
-        exclusion_report = dataset_builder.get_exclusion_report()
+            dataset_builder = CountryDatasetBuilder(
+                df_datacenters=datacenters,
+                df_energy_prices=energy_prices,
+                df_gdp=gdp,
+            )
+            merged_data = dataset_builder.build()
+            exclusion_report = dataset_builder.get_exclusion_report()
 
-        with ResultsWriter(self.output_root) as results:
             results.write_dataframe("datacenters", datacenters)
             results.write_dataframe("energy_prices", energy_prices)
             results.write_dataframe("gdp", gdp)
             results.write_dataframe("merged_data", merged_data)
             results.write_json("merge_report", exclusion_report)
+
             results.write_json(
                 "descriptive_statistics",
                 self._json_safe(descriptive_statistics.calculate_statistics(merged_data)),
@@ -166,11 +167,18 @@ class MainRunner:
                 },
             )
 
-        return results.output_root
 
+def main(result_writer: ResultsWriter | None = None, output_root=None) -> None:
+    def create_default_result_writer():
+        return CompositeResultsWriter((
+            FileResultsWriter(output_root=output_root),
+            InteractiveResultsWriter(),
+        ))
 
-def main(output_root=None):
-    return MainRunner(output_root=output_root).run()
+    result_writer: ResultsWriter = (
+        result_writer if result_writer is not None else create_default_result_writer()
+    )
+    MainRunner(result_writer=result_writer).run()
 
 
 if __name__ == "__main__":

@@ -54,9 +54,44 @@ class MainTests(unittest.TestCase):
             "gdp_worldometers": [120, 220, 320, 420],
         })
 
+    def test_preprocessing_failures_abort_writer_and_preserve_active_results(self):
+        for failure_location in ("parsing", "dataset construction"):
+            with self.subTest(failure_location=failure_location), tempfile.TemporaryDirectory() as temporary_directory:
+                output_root = Path(temporary_directory) / "results"
+                existing_writer = main.FileResultsWriter(output_root)
+                existing_writer.write_json("existing", {"status": "unchanged"})
+                existing_writer.commit()
+                active_manifest = (output_root / "manifest.json").read_text(encoding="utf-8")
+                active_artifact = (output_root / "existing.json").read_text(encoding="utf-8")
+                result_writer = main.FileResultsWriter(output_root)
+
+                parse_failure = RuntimeError("parse failed")
+                build_failure = RuntimeError("build failed")
+                with (
+                    patch(
+                        "main.parse_datacenter.get_data",
+                        side_effect=parse_failure if failure_location == "parsing" else None,
+                        return_value=self.datacenters,
+                    ),
+                    patch("main.parse_energy_prices.get_data", return_value=self.energy_prices),
+                    patch("main.parse_gdp.get_data", return_value=self.gdp),
+                    patch(
+                        "main.CountryDatasetBuilder.build",
+                        side_effect=build_failure if failure_location == "dataset construction" else None,
+                    ),
+                ):
+                    expected_error = parse_failure if failure_location == "parsing" else build_failure
+                    with self.assertRaisesRegex(RuntimeError, expected_error.args[0]):
+                        main.MainRunner(result_writer=result_writer).run()
+
+                self.assertEqual((output_root / "manifest.json").read_text(encoding="utf-8"), active_manifest)
+                self.assertEqual((output_root / "existing.json").read_text(encoding="utf-8"), active_artifact)
+                self.assertEqual(list(output_root.glob(".results-staging-*")), [])
+
     def test_main_exports_sources_merged_data_and_exclusion_audit(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_root = Path(temporary_directory) / "results"
+            result_writer = main.FileResultsWriter(output_root)
             datacenter_map = _PlotlyFigureStub("datacenter")
             energy_price_map = _PlotlyFigureStub("energy_price")
             gdp_map = _PlotlyFigureStub("gdp")
@@ -79,12 +114,14 @@ class MainTests(unittest.TestCase):
                     return_value=gdp_map,
                 ) as create_gdp_map,
                 patch("main.bivariate.plt.show") as show_plot,
+                patch("main.FileResultsWriter", side_effect=AssertionError("unexpected writer construction")) as create_writer,
                 warnings.catch_warnings(),
             ):
                 warnings.simplefilter("ignore")
-                result = main.MainRunner(output_root=output_root).run()
+                result = main.MainRunner(result_writer=result_writer).run()
 
-            self.assertEqual(result, output_root)
+            self.assertIsNone(result)
+            create_writer.assert_not_called()
             get_datacenters.assert_called_once_with()
             get_energy_prices.assert_called_once_with()
             get_gdp.assert_called_once_with()
@@ -200,12 +237,16 @@ class MainTests(unittest.TestCase):
                 patch("main.datacenter_choropleth.create_datacenter_choropleth", return_value=datacenter_map),
                 patch("main.energy_price_choropleth.create_energy_price_choropleth", return_value=energy_price_map),
                 patch("main.gdp_choropleth.create_gdp_choropleth", return_value=gdp_map),
+                patch("main.InteractiveResultsWriter.write_dataframe"),
+                patch("main.InteractiveResultsWriter.write_json"),
+                patch("main.InteractiveResultsWriter.write_plotly_html"),
+                patch("main.InteractiveResultsWriter.write_matplotlib_png"),
                 warnings.catch_warnings(),
             ):
                 warnings.simplefilter("ignore")
-                second_result = main.MainRunner(output_root=output_root).run()
+                second_result = main.main(output_root=output_root)
 
-            self.assertEqual(second_result, output_root)
+            self.assertIsNone(second_result)
             archived_bundle = output_root / archived_run_id
             self.assertTrue((archived_bundle / "manifest.json").is_file())
             for artifact in manifest["artifacts"]:
@@ -217,12 +258,35 @@ class MainTests(unittest.TestCase):
 
     def test_main_delegates_to_runner(self):
         output_root = Path("custom-results")
-        with patch("main.MainRunner") as runner_class:
+        with (
+            patch("main.FileResultsWriter") as file_writer_class,
+            patch("main.InteractiveResultsWriter") as interactive_writer_class,
+            patch("main.CompositeResultsWriter") as composite_writer_class,
+            patch("main.MainRunner") as runner_class,
+        ):
             result = main.main(output_root=output_root)
 
-        runner_class.assert_called_once_with(output_root=output_root)
+        file_writer_class.assert_called_once_with(output_root=output_root)
+        interactive_writer_class.assert_called_once_with()
+        composite_writer_class.assert_called_once_with(
+            (file_writer_class.return_value, interactive_writer_class.return_value),
+        )
+        runner_class.assert_called_once_with(result_writer=composite_writer_class.return_value)
         runner_class.return_value.run.assert_called_once_with()
-        self.assertEqual(result, runner_class.return_value.run.return_value)
+        self.assertIsNone(result)
+
+    def test_main_passes_injected_result_writer_to_runner(self):
+        result_writer = object()
+        with (
+            patch("main.FileResultsWriter") as writer_class,
+            patch("main.MainRunner") as runner_class,
+        ):
+            result = main.main(result_writer=result_writer)
+
+        writer_class.assert_not_called()
+        runner_class.assert_called_once_with(result_writer=result_writer)
+        runner_class.return_value.run.assert_called_once_with()
+        self.assertIsNone(result)
 
 
 if __name__ == "__main__":

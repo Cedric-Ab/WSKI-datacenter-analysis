@@ -228,3 +228,5 @@ __marimo__/
 .idea/
 .junie/
 .jetbrainsRunConfigurations/
+
+_results/
