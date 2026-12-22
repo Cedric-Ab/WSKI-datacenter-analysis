@@ -97,9 +97,3 @@ class UnivariateAnalysis(Analysis[UnivariateAnalysisResults]):
         print(f"Univariate analysis for {self.name}")
         for name, value in asdict(results).items():
             print(f"{name} = {value:.8f}")
-
-
-def calculate_column_statistics(df: pd.DataFrame, column: str) -> dict[str, float]:
-    """Calculate univariate statistics for one numeric column."""
-    results = UnivariateAnalysis(df, column).calculate()
-    return asdict(results)

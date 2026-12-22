@@ -17,14 +17,17 @@ class UnivariateAnalysisTests(unittest.TestCase):
             "label": ["a", "b", "c", "d", "e"],
         })
 
-    def test_calculates_column_statistics_and_ignores_missing_values(self):
-        result = univariate_analysis.calculate_column_statistics(self.data, "values")
+    def test_calculates_statistics_and_ignores_missing_values(self):
+        result = univariate_analysis.UnivariateAnalysis(
+            self.data,
+            "values",
+        ).calculate()
 
-        self.assertEqual(result["mean"], 26.5)
-        self.assertEqual(result["median"], 2.5)
-        self.assertEqual(result["mean_absolute_deviation"], 36.75)
-        self.assertEqual(result["median_absolute_deviation"], 1.0)
-        self.assertEqual(result["range"], 99.0)
+        self.assertEqual(result.mean, 26.5)
+        self.assertEqual(result.median, 2.5)
+        self.assertEqual(result.mean_absolute_deviation, 36.75)
+        self.assertEqual(result.median_absolute_deviation, 1.0)
+        self.assertEqual(result.range, 99.0)
 
     def test_analysis_returns_immutable_result_snapshots(self):
         analysis = univariate_analysis.UnivariateAnalysis(
@@ -109,10 +112,10 @@ class UnivariateAnalysisTests(unittest.TestCase):
 
     def test_rejects_missing_or_non_numeric_columns(self):
         with self.assertRaisesRegex(ValueError, "Columns not found"):
-            univariate_analysis.calculate_column_statistics(self.data, "missing")
+            univariate_analysis.UnivariateAnalysis(self.data, "missing")
 
         with self.assertRaisesRegex(ValueError, "Columns must be numeric"):
-            univariate_analysis.calculate_column_statistics(self.data, "label")
+            univariate_analysis.UnivariateAnalysis(self.data, "label")
 
 if __name__ == "__main__":
     unittest.main()
