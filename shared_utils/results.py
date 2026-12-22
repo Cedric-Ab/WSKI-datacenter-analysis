@@ -258,8 +258,9 @@ class FileResultsWriter(ResultsWriter):
             raise ValueError("Artifact names must be non-empty strings")
         filename = name.strip()
         if (
-                not FileResultsWriter._is_safe_path_component(filename)
-                or filename.endswith((".", " "))
+            not FileResultsWriter._is_safe_path_component(filename)
+            or "\\" in filename
+            or filename.endswith((".", " "))
         ):
             raise ValueError("Artifacts must be written directly in the output root")
         suffix = Path(filename).suffix.casefold()
