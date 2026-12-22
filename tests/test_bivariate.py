@@ -221,7 +221,7 @@ class BivariateTests(unittest.TestCase):
         writer.write_matplotlib_png.assert_called_once()
         self.assertEqual(
             writer.write_matplotlib_png.call_args.args[0],
-            "x_vs_y.bivariate_analysis",
+            "x_vs_y.plot",
         )
         figure = writer.write_matplotlib_png.call_args.args[1]
         close.assert_called_once_with(figure)
@@ -237,7 +237,7 @@ class BivariateTests(unittest.TestCase):
 
         writer.write_dataframe.assert_not_called()
         report_name, report = writer.write_json.call_args.args
-        self.assertEqual(report_name, "sample.bivariate_analysis")
+        self.assertEqual(report_name, "sample.report")
         self.assertEqual(report["sample_size"], 3)
         self.assertIn("axis_regression", report)
 

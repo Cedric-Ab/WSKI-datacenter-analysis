@@ -129,17 +129,17 @@ class MainTests(unittest.TestCase):
             show_plot.assert_not_called()
 
             self.assertEqual(
-                pd.read_csv(output_root / "datacenters.csv")["country"].tolist(),
+                pd.read_csv(output_root / "datacenters.data.csv")["country"].tolist(),
                 ["Germany", "France", "Italy", "Spain"],
             )
             self.assertEqual(
-                pd.read_csv(output_root / "energy_prices.csv")["country"].tolist(),
+                pd.read_csv(output_root / "energy_price.data.csv")["country"].tolist(),
                 ["Germany", "France", "Italy", "Spain", "Portugal"],
             )
-            merged = pd.read_csv(output_root / "merged_data.csv")
+            merged = pd.read_csv(output_root / "all.data.csv")
             self.assertEqual(merged["country"].tolist(), ["Germany", "France", "Portugal"])
 
-            with (output_root / "merge_report.json").open(encoding="utf-8") as report_file:
+            with (output_root / "all.exclusion_report.json").open(encoding="utf-8") as report_file:
                 report = json.load(report_file)
 
             self.assertEqual(report["required_fields"], ["energy_price", "gdp"])
@@ -175,13 +175,13 @@ class MainTests(unittest.TestCase):
             self.assertAlmostEqual(energy_price_statistics["mean"], 0.3)
             self.assertAlmostEqual(gdp_statistics["mean"], 800 / 3)
 
-            with (output_root / "datacenters_vs_energy_price.bivariate_analysis.json").open(encoding="utf-8") as report_file:
+            with (output_root / "datacenters_vs_energy_price.report.json").open(encoding="utf-8") as report_file:
                 merged_energy_result = json.load(report_file)
             self.assertEqual(merged_energy_result["sample_size"], 2)
             self.assertEqual(merged_energy_result["axis_regression"]["estimator"], "theil_sen")
             self.assertFalse((output_root / "correlation_regression_results.json").exists())
-            self.assertTrue((output_root / "datacenters_vs_energy_price.bivariate_analysis.png").is_file())
-            self.assertTrue((output_root / "datacenters_vs_gdp.bivariate_analysis.png").is_file())
+            self.assertTrue((output_root / "datacenters_vs_energy_price.plot.png").is_file())
+            self.assertTrue((output_root / "datacenters_vs_gdp.plot.png").is_file())
             for artifact in (
                 "energy_price.source_comparison.json",
                 "energy_price.source_comparison.csv",
@@ -194,28 +194,28 @@ class MainTests(unittest.TestCase):
 
             manifest = json.loads((output_root / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(set(manifest["artifacts"]), {
-                "datacenters.csv",
-                "energy_prices.csv",
-                "gdp.csv",
-                "merged_data.csv",
-                "merge_report.json",
+                "datacenters.data.csv",
+                "energy_price.data.csv",
+                "gdp.data.csv",
+                "all.data.csv",
+                "all.exclusion_report.json",
                 "datacenters.univariate_analysis.json",
                 "energy_price.univariate_analysis.json",
                 "gdp.univariate_analysis.json",
-                "datacenters_vs_energy_price.bivariate_analysis.json",
-                "datacenters_vs_gdp.bivariate_analysis.json",
-                "datacenters_vs_energy_price.bivariate_analysis.png",
-                "datacenters_vs_gdp.bivariate_analysis.png",
-                "datacenter_choropleth.html",
-                "energy_price_choropleth.html",
-                "gdp_choropleth.html",
+                "datacenters_vs_energy_price.report.json",
+                "datacenters_vs_gdp.report.json",
+                "datacenters_vs_energy_price.plot.png",
+                "datacenters_vs_gdp.plot.png",
+                "datacenters.choropleth.html",
+                "energy_price.choropleth.html",
+                "gdp.choropleth.html",
             })
 
             self.assertTrue(datacenter_map.full_html)
             self.assertTrue(datacenter_map.include_plotlyjs)
-            self.assertIn("Plotly.newPlot('datacenter')", (output_root / "datacenter_choropleth.html").read_text(encoding="utf-8"))
-            self.assertIn("Plotly.newPlot('energy_price')", (output_root / "energy_price_choropleth.html").read_text(encoding="utf-8"))
-            self.assertIn("Plotly.newPlot('gdp')", (output_root / "gdp_choropleth.html").read_text(encoding="utf-8"))
+            self.assertIn("Plotly.newPlot('datacenter')", (output_root / "datacenters.choropleth.html").read_text(encoding="utf-8"))
+            self.assertIn("Plotly.newPlot('energy_price')", (output_root / "energy_price.choropleth.html").read_text(encoding="utf-8"))
+            self.assertIn("Plotly.newPlot('gdp')", (output_root / "gdp.choropleth.html").read_text(encoding="utf-8"))
 
             archive_to_preserve = output_root / "older-run"
             archive_to_preserve.mkdir()
@@ -297,9 +297,9 @@ class MainTests(unittest.TestCase):
         interactive_writer_class.assert_called_once_with()
         composite_writer_class.assert_called_once_with(
             (
-                name_writer_class.return_value,
                 file_writer_class.return_value,
                 interactive_writer_class.return_value,
+                name_writer_class.return_value,
             ),
         )
         runner_class.assert_called_once_with(result_writer=composite_writer_class.return_value)
