@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Literal
 
 import matplotlib.pyplot as plt
@@ -6,6 +6,7 @@ import numpy as np
 import scipy.stats
 
 from analysis.analysis_base import Analysis, ResultState
+from shared_utils.results import ResultsWriter, json_safe
 
 RegressionMethod = Literal["least_squares", "theil_sen"]
 AxisScale = Literal["linear", "log"]
@@ -79,12 +80,20 @@ class _CorrelationResultsState:
 
 
 class BivariateAnalysis(Analysis[CorrelationResults]):
-    def __init__(self, df, x_col: str | AxisSpec, y_col: str | AxisSpec):
+    def __init__(
+        self,
+        df,
+        x_col: str | AxisSpec,
+        y_col: str | AxisSpec,
+        *,
+        analysis_name: str | None = None,
+    ):
         self.df = df
         self.x_axis = self._normalize_axis(x_col)
         self.y_axis = self._normalize_axis(y_col)
         self.x_col = self.x_axis.column
         self.y_col = self.y_axis.column
+        self.analysis_name = analysis_name or f"{self.x_col}_vs_{self.y_col}"
         self.pairwise_data = df[[self.x_col, self.y_col]].dropna()
         if len(self.pairwise_data) < 2:
             raise ValueError(
@@ -213,7 +222,7 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
         )
         return f"{x_coordinate}, {y_coordinate}"
 
-    def plot(self):
+    def plot(self, writer: ResultsWriter | None = None):
         results = self._require_results()
         for axis, values in (
             (self.x_axis, self.x_values),
@@ -224,33 +233,49 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
                     f"All values for log-scaled column {axis.column!r} must be positive",
                 )
 
-        plt.figure(figsize=(8, 6))
-        plt.scatter(self.x_values, self.y_values)
-        line_x = self._line_x_values()
-        if results.axis_regression is not None:
-            fit = results.axis_regression
-            model_x = np.log(line_x) if self.x_axis.regression_scale == "log" else line_x
-            model_y = fit.slope * model_x + fit.intercept
-            line_y = np.exp(model_y) if self.y_axis.regression_scale == "log" else model_y
-            plt.plot(
-                line_x,
-                line_y,
-                label=f"Axis-coordinate regression ({self._axis_regression_coordinates()})",
+        figure = plt.figure(figsize=(8, 6))
+        try:
+            plt.scatter(self.x_values, self.y_values)
+            line_x = self._line_x_values()
+            if results.axis_regression is not None:
+                fit = results.axis_regression
+                model_x = np.log(line_x) if self.x_axis.regression_scale == "log" else line_x
+                model_y = fit.slope * model_x + fit.intercept
+                line_y = np.exp(model_y) if self.y_axis.regression_scale == "log" else model_y
+                plt.plot(
+                    line_x,
+                    line_y,
+                    label=f"Axis-coordinate regression ({self._axis_regression_coordinates()})",
+                )
+            if results.axis_regression is not None:
+                plt.legend()
+            plt.xscale(self.x_axis.scale)
+            plt.yscale(self.y_axis.scale)
+            plt.xlabel(self.x_col)
+            plt.ylabel(self.y_col)
+            plt.title(
+                f"{self.x_col} vs {self.y_col}\n"
+                f"Spearman r={results.spearman:.3f}, n={results.sample_size}",
             )
-        if results.axis_regression is not None:
-            plt.legend()
-        plt.xscale(self.x_axis.scale)
-        plt.yscale(self.y_axis.scale)
-        plt.xlabel(self.x_col)
-        plt.ylabel(self.y_col)
-        plt.title(
-            f"{self.x_col} vs {self.y_col}\n"
-            f"Spearman r={results.spearman:.3f}, n={results.sample_size}",
-        )
-        plt.grid(True)
+            plt.grid(True)
+            if writer is not None:
+                writer.write_matplotlib_png(
+                    f"{self.analysis_name}.plot",
+                    figure,
+                )
+        finally:
+            if writer is not None:
+                plt.close(figure)
 
-    def report(self):
+    def report(self, writer: ResultsWriter | None = None):
         results = self._require_results()
+        if writer is not None:
+            writer.write_json(
+                f"{self.analysis_name}.report",
+                json_safe(asdict(results)),
+            )
+            return
+
         print(f"{self.x_col} vs {self.y_col}")
         print(f"N           = {results.sample_size}")
         print(f"Pearson     = {results.pearson:.8f}")

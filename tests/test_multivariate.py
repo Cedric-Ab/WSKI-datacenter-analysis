@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import unittest
 
 import pandas as pd
@@ -33,6 +33,20 @@ class MultivariateAnalysisTests(unittest.TestCase):
 
         self.assertIsNone(result)
         run.assert_called_once_with()
+
+    def test_plot_writes_pairplot_and_closes_figure_when_given_writer(self):
+        data = pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+        analysis = multivariate.MultivariateAnalysis(data, ["x", "y"])
+        figure = object()
+        pairplot_result = Mock(fig=figure)
+        writer = Mock()
+
+        with patch("seaborn.pairplot", return_value=pairplot_result), \
+                patch.object(multivariate.plt, "close") as close:
+            analysis.plot(writer=writer)
+
+        writer.write_matplotlib_png.assert_called_once_with("multivariate_analysis", figure)
+        close.assert_called_once_with(figure)
 
 
 if __name__ == "__main__":

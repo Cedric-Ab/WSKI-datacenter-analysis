@@ -2,7 +2,7 @@ from dataclasses import FrozenInstanceError
 from contextlib import redirect_stdout
 from io import StringIO
 import math
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import unittest
 
 import pandas as pd
@@ -208,6 +208,38 @@ class BivariateTests(unittest.TestCase):
                 ),
             ),
         )
+
+    def test_plot_writes_png_and_closes_figure_when_given_writer(self):
+        data = pd.DataFrame({"x": [1, 2, 4], "y": [1, 3, 7]})
+        analysis = bivariate.BivariateAnalysis(data, "x", "y")
+        analysis.calculate()
+        writer = Mock()
+
+        with patch.object(bivariate.plt, "close", wraps=bivariate.plt.close) as close:
+            analysis.plot(writer=writer)
+
+        writer.write_matplotlib_png.assert_called_once()
+        self.assertEqual(
+            writer.write_matplotlib_png.call_args.args[0],
+            "x_vs_y.plot",
+        )
+        figure = writer.write_matplotlib_png.call_args.args[1]
+        close.assert_called_once_with(figure)
+        self.assertFalse(bivariate.plt.fignum_exists(figure.number))
+
+    def test_report_writes_bivariate_json_when_given_writer(self):
+        data = pd.DataFrame({"x": [1, 2, 4], "y": [1, 3, 7]})
+        analysis = bivariate.BivariateAnalysis(data, "x", "y", analysis_name="sample")
+        analysis.calculate()
+        writer = Mock()
+
+        analysis.report(writer=writer)
+
+        writer.write_dataframe.assert_not_called()
+        report_name, report = writer.write_json.call_args.args
+        self.assertEqual(report_name, "sample.report")
+        self.assertEqual(report["sample_size"], 3)
+        self.assertIn("axis_regression", report)
 
     def test_wrapper_uses_axis_coordinate_regression(self):
         data = pd.DataFrame({"x": [1, 10, 100], "y": [1, 2, 3]})

@@ -1,10 +1,17 @@
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from shared_utils.results import FileResultsWriter
+from shared_utils.results import (
+    CompositeResultsWriter,
+    FileResultsWriter,
+    NameReportingResultsWriter,
+    json_safe,
+)
 
 
 class _DataFrameStub:
@@ -43,6 +50,12 @@ class _MatplotlibFigureStub:
 
 
 class FileResultsWriterTests(unittest.TestCase):
+    def test_json_safe_converts_non_finite_numbers_in_nested_payloads(self):
+        self.assertEqual(
+            json_safe({"values": [float("nan"), float("inf"), 2]}),
+            {"values": [None, None, 2]},
+        )
+
     def test_default_output_root_is_visible_results_directory(self):
         self.assertEqual(FileResultsWriter.DEFAULT_OUTPUT_ROOT, Path("_results"))
 
@@ -96,6 +109,7 @@ class FileResultsWriterTests(unittest.TestCase):
                 manifest["artifacts"],
                 ["table.csv", "report.json", "map.html", "analysis.png"],
             )
+
 
     def test_archives_previous_bundle_and_preserves_unmanaged_files_and_archives(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -256,19 +270,28 @@ class FileResultsWriterTests(unittest.TestCase):
             self.assertEqual(list(output_root.glob("*/manifest.json")), [])
             self.assertFalse(second_writer._staging_dir.exists())
 
-    def test_rejects_unsafe_or_conflicting_artifact_names(self):
+    def test_accepts_dotted_group_names_and_rejects_paths_or_conflicting_names(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
-            writer = FileResultsWriter(Path(temporary_directory) / "results")
+            output_root = Path(temporary_directory) / "results"
+            writer = FileResultsWriter(output_root)
             table = _DataFrameStub("value\n1\n")
 
+            writer.write_dataframe("datacenters.table.csv", table)
             with self.assertRaises(ValueError):
-                writer.write_dataframe("nested/table.csv", table)
-            writer.write_dataframe("table", table)
+                writer.write_dataframe("../outside.csv", table)
             with self.assertRaises(ValueError):
-                writer.write_dataframe("TABLE.csv", table)
+                writer.write_dataframe("datacenters/../outside.csv", table)
+            with self.assertRaises(ValueError):
+                writer.write_dataframe("datacenters\\table.csv", table)
+            with self.assertRaises(ValueError):
+                writer.write_dataframe("DATACENTERS.TABLE.csv", table)
             with self.assertRaises(ValueError):
                 writer.write_json("manifest.json", {})
-            writer.abort()
+            writer.commit()
+
+            self.assertTrue((output_root / "datacenters.table.csv").is_file())
+            manifest = json.loads((output_root / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["artifacts"], ["datacenters.table.csv"])
 
     def test_rejects_invalid_previous_manifest_paths_and_missing_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -288,6 +311,98 @@ class FileResultsWriterTests(unittest.TestCase):
                         writer._read_previous_manifest()
 
             writer.abort()
+
+
+class NameReportingResultsWriterTests(unittest.TestCase):
+    def test_collects_names_and_prints_them_only_on_commit(self):
+        writer = NameReportingResultsWriter()
+        dataframe = _DataFrameStub("country,value\nA,1\n")
+        plotly_figure = _PlotlyFigureStub()
+        matplotlib_figure = _MatplotlibFigureStub()
+        output = io.StringIO()
+        expected_names = (
+            "source_data",
+            "datacenters.univariate_analysis",
+            "datacenter_choropleth",
+            "datacenters_vs_gdp.bivariate_analysis",
+            "datacenters_vs_gdp.bivariate_analysis",
+        )
+
+        with redirect_stdout(output):
+            writer.write_dataframe(expected_names[0], dataframe)
+            writer.write_json(expected_names[1], {"count": 1})
+            writer.write_plotly_html(expected_names[2], plotly_figure)
+            writer.write_json(expected_names[3], {"slope": 1})
+            writer.write_matplotlib_png(expected_names[4], matplotlib_figure)
+
+            self.assertEqual(output.getvalue(), "")
+            writer.commit()
+            writer.commit()
+
+        self.assertEqual(writer.names, expected_names)
+        self.assertEqual(output.getvalue(), "".join(f"{name}\n" for name in expected_names))
+
+    def test_context_aborts_without_reporting_names(self):
+        writer = NameReportingResultsWriter()
+        output = io.StringIO()
+
+        with redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "failed"):
+            with writer as results:
+                results.write_json("report", {"count": 1})
+                raise RuntimeError("run failed")
+
+        self.assertEqual(writer.names, ())
+        self.assertEqual(output.getvalue(), "")
+
+    def test_does_not_report_names_for_aborted_run(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            name_writer = NameReportingResultsWriter()
+            writer = CompositeResultsWriter((
+                name_writer,
+                FileResultsWriter(Path(temporary_directory) / "results"),
+            ))
+            output = io.StringIO()
+
+            with redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "failed"):
+                with writer as results:
+                    results.write_json("report", {"count": 1})
+                    raise RuntimeError("run failed")
+
+            self.assertEqual(name_writer.names, ())
+            self.assertEqual(output.getvalue(), "")
+
+    def test_does_not_report_names_when_file_commit_fails(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            output_root.mkdir()
+            unmanaged_file = output_root / "report.json"
+            unmanaged_file.write_text("unmanaged", encoding="utf-8")
+            name_writer = NameReportingResultsWriter()
+            writer = CompositeResultsWriter((name_writer, FileResultsWriter(output_root)))
+            output = io.StringIO()
+
+            with redirect_stdout(output), self.assertRaisesRegex(FileExistsError, "unmanaged output"):
+                with writer as results:
+                    results.write_json("report", {"count": 1})
+
+            self.assertEqual(name_writer.names, ())
+            self.assertEqual(output.getvalue(), "")
+            self.assertEqual(unmanaged_file.read_text(encoding="utf-8"), "unmanaged")
+
+    def test_composite_commits_file_results_before_reporting_names(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            name_writer = NameReportingResultsWriter()
+            writer = CompositeResultsWriter((name_writer, FileResultsWriter(output_root)))
+            output = io.StringIO()
+
+            with redirect_stdout(output):
+                writer.write_json("report", {"count": 1})
+                writer.commit()
+
+            self.assertTrue((output_root / "manifest.json").is_file())
+            self.assertEqual(output.getvalue(), "report\n")
+            self.assertEqual(name_writer.names, ("report",))
 
 
 if __name__ == "__main__":

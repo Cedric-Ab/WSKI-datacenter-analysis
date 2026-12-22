@@ -71,18 +71,49 @@ class InteractiveResultsWriterTests(unittest.TestCase):
         self.assertIn("... 2 additional rows not shown", printed)
         self.assertEqual(dataframe.head_argument, writer.MAX_DISPLAY_ROWS)
 
+    def test_displays_grouped_artifacts_with_a_group_heading(self):
+        writer = InteractiveResultsWriter()
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            writer.write_json(
+                "datacenters_vs_energy_price.analysis_report",
+                {"count": 1},
+            )
+
+        self.assertEqual(
+            output.getvalue(),
+            f'{writer.DIVIDER_THICK}\nDATACENTERS VS ENERGY PRICE\nANALYSIS REPORT\n'
+            f'{writer.DIVIDER_THIN}\n{{\n  "count": 1\n}}\n\n',
+        )
+
+    def test_displays_analysis_plot_name_as_a_group_heading(self):
+        writer = InteractiveResultsWriter()
+        figure = _FigureStub()
+        output = io.StringIO()
+
+        with redirect_stdout(output), patch("matplotlib.pyplot.show"):
+            writer.write_matplotlib_png("datacenters_vs_gdp", figure)
+
+        self.assertIn("DATACENTERS VS GDP", output.getvalue())
+        self.assertIn("Interactive plot", output.getvalue())
+
     def test_displays_plotly_and_matplotlib_figures_interactively(self):
         writer = InteractiveResultsWriter()
         plotly_figure = _FigureStub()
         matplotlib_figure = _FigureStub()
+        output = io.StringIO()
 
-        self.assertIsNone(writer.write_plotly_html("map", plotly_figure))
-        with patch("matplotlib.pyplot.show") as show_matplotlib:
-            self.assertIsNone(writer.write_matplotlib_png("analysis", matplotlib_figure))
+        with redirect_stdout(output):
+            self.assertIsNone(writer.write_plotly_html("datacenters.energy_prices", plotly_figure))
+            with patch("matplotlib.pyplot.show") as show_matplotlib:
+                self.assertIsNone(writer.write_matplotlib_png("gdp.source_comparison", matplotlib_figure))
 
         self.assertTrue(plotly_figure.shown)
         self.assertTrue(matplotlib_figure.shown)
         show_matplotlib.assert_called_once_with(block=True)
+        self.assertIn("DATACENTERS\nENERGY PRICES", output.getvalue())
+        self.assertIn("GDP\nSOURCE COMPARISON", output.getvalue())
 
 
 if __name__ == "__main__":

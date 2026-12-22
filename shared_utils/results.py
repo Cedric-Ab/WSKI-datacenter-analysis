@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import tempfile
 from collections.abc import Callable, Iterable
 from contextlib import ExitStack
 from datetime import datetime, timezone
-from pathlib import Path
+from numbers import Integral, Real
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeGuard, TypedDict
 
 if TYPE_CHECKING:
@@ -15,6 +17,21 @@ if TYPE_CHECKING:
     import plotly.graph_objects
 
 JsonValue: TypeAlias = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
+
+
+def json_safe(value: Any) -> JsonValue:
+    if isinstance(value, dict):
+        return {key: json_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [json_safe(item) for item in value]
+if isinstance(value, bool):
+        return value
+    if isinstance(value, Integral):
+        return int(value)
+    if isinstance(value, Real):
+        numeric_value = float(value)
+        return numeric_value if math.isfinite(numeric_value) else None
+    return value
 
 
 class ResultsManifest(TypedDict):
@@ -188,6 +205,7 @@ class FileResultsWriter(ResultsWriter):
         for artifact in self._artifacts:
             source = staging_dir / artifact
             destination = self.output_root / artifact
+            destination.parent.mkdir(parents=True, exist_ok=True)
             source.replace(destination)
             promoted_files.append(destination)
 
@@ -239,10 +257,14 @@ class FileResultsWriter(ResultsWriter):
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Artifact names must be non-empty strings")
         filename = name.strip()
-        if not FileResultsWriter._is_safe_path_component(filename) or filename.endswith((".", " ")):
+        if (
+            not FileResultsWriter._is_safe_path_component(filename)
+            or "\\" in filename
+            or filename.endswith((".", " "))
+        ):
             raise ValueError("Artifacts must be written directly in the output root")
-        suffix = Path(filename).suffix
-        if suffix:
+        suffix = Path(filename).suffix.casefold()
+        if suffix in {".csv", ".json", ".html", ".png"}:
             if suffix.casefold() != extension:
                 raise ValueError(f"Artifact name must use the {extension} extension: {filename}")
             return filename
@@ -260,12 +282,27 @@ class FileResultsWriter(ResultsWriter):
         )
 
     @classmethod
+    def _is_safe_relative_artifact_path(cls, value: object) -> bool:
+        if not isinstance(value, str) or not value:
+            return False
+        path = PurePosixPath(value)
+        return (
+                not path.is_absolute()
+                and bool(path.parts)
+                and path.as_posix() == value
+                and all(
+            cls._is_safe_path_component(part) and not part.endswith((".", " "))
+                for part in path.parts
+        )
+        )
+
+    @classmethod
     def _is_valid_run_id(cls, run_id: object) -> TypeGuard[str]:
         return cls._is_safe_path_component(run_id)
 
     @classmethod
     def _is_valid_artifact_name(cls, artifact: object) -> TypeGuard[str]:
-        return cls._is_safe_path_component(artifact)
+        return cls._is_safe_relative_artifact_path(artifact)
 
     def _is_managed_artifact_file(self, artifact: str) -> bool:
         return (self.output_root / artifact).is_file()
@@ -317,6 +354,53 @@ class FileResultsWriter(ResultsWriter):
         return run_id
 
 
+class NameReportingResultsWriter(ResultsWriter):
+    """Display the exact artifact names supplied to this writer."""
+
+    publishes_durable_state: bool = False
+
+    def __init__(self) -> None:
+        self._names: list[str] = []
+        self._committed = False
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return tuple(self._names)
+
+    def __enter__(self) -> NameReportingResultsWriter:
+        return self
+
+    def __exit__(self, exception_type, exception, traceback) -> bool:
+        if exception_type is None:
+            self.commit()
+        else:
+            self.abort()
+        return False
+
+    def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
+        self._names.append(name)
+
+    def write_json(self, name: str, data: JsonValue) -> None:
+        self._names.append(name)
+
+    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        self._names.append(name)
+
+    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+        self._names.append(name)
+
+    def commit(self) -> None:
+        if self._committed:
+            return
+        for name in self._names:
+            print(name)
+        self._committed = True
+
+    def abort(self) -> None:
+        if not self._committed:
+            self._names.clear()
+
+
 class InteractiveResultsWriter(ResultsWriter):
     """Display results interactively."""
     publishes_durable_state: bool = False
@@ -332,8 +416,12 @@ class InteractiveResultsWriter(ResultsWriter):
 
     @staticmethod
     def _print_section(name: str, content: str) -> None:
-        title = name.replace("_", " ").upper()
-        print(f"{InteractiveResultsWriter.DIVIDER_THICK}\n{title}\n{InteractiveResultsWriter.DIVIDER_THIN}\n{content}\n")
+        group, separator, artifact_name = name.partition(".")
+        title_parts = (group, artifact_name) if separator else (name,)
+        title = "\n".join(part.replace("_", " ").upper() for part in title_parts)
+        print(
+            f"{InteractiveResultsWriter.DIVIDER_THICK}\n{title}\n{InteractiveResultsWriter.DIVIDER_THIN}\n{content}\n",
+        )
 
     def write_dataframe(self, name: str, dataframe: pandas.DataFrame) -> None:
         displayed_dataframe = dataframe.head(self.MAX_DISPLAY_ROWS)
@@ -347,11 +435,14 @@ class InteractiveResultsWriter(ResultsWriter):
         self._print_section(name, json.dumps(data, ensure_ascii=False, indent=2))
 
     def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        if "." in name:
+            self._print_section(name, "Interactive plot")
         figure.show()
 
     def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
         from matplotlib import pyplot
 
+        self._print_section(name, "Interactive plot")
         figure.show()
         pyplot.show(block=True)
 
@@ -384,7 +475,9 @@ class CompositeResultsWriter(ResultsWriter):
         exit_stack = ExitStack()
         try:
             self._active_writers = tuple(
-                exit_stack.enter_context(writer) for writer in self.writers
+                exit_stack.enter_context(writer) for writer in self.writers if writer.publishes_durable_state
+            ) + tuple(
+                exit_stack.enter_context(writer) for writer in self.writers if not writer.publishes_durable_state
             )
         except BaseException as exception:
             exit_stack.__exit__(type(exception), exception, exception.__traceback__)
@@ -420,7 +513,9 @@ class CompositeResultsWriter(ResultsWriter):
             writer.write_matplotlib_png(name, figure)
 
     def commit(self) -> None:
-        for writer in self._active_writers:
+        for writer in [w for w in self._active_writers if w.publishes_durable_state]:
+            writer.commit()
+        for writer in [w for w in self._active_writers if not w.publishes_durable_state]:
             writer.commit()
 
     def abort(self) -> None:
