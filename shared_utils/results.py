@@ -24,6 +24,8 @@ def json_safe(value: Any) -> JsonValue:
         return {key: json_safe(item) for key, item in value.items()}
     if isinstance(value, list):
         return [json_safe(item) for item in value]
+if isinstance(value, bool):
+        return value
     if isinstance(value, Integral):
         return int(value)
     if isinstance(value, Real):
@@ -256,8 +258,9 @@ class FileResultsWriter(ResultsWriter):
             raise ValueError("Artifact names must be non-empty strings")
         filename = name.strip()
         if (
-                not FileResultsWriter._is_safe_path_component(filename)
-                or filename.endswith((".", " "))
+            not FileResultsWriter._is_safe_path_component(filename)
+            or "\\" in filename
+            or filename.endswith((".", " "))
         ):
             raise ValueError("Artifacts must be written directly in the output root")
         suffix = Path(filename).suffix.casefold()
