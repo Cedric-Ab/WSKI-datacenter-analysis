@@ -24,7 +24,7 @@ def json_safe(value: Any) -> JsonValue:
         return {key: json_safe(item) for key, item in value.items()}
     if isinstance(value, list):
         return [json_safe(item) for item in value]
-if isinstance(value, bool):
+    if isinstance(value, bool):
         return value
     if isinstance(value, Integral):
         return int(value)
@@ -474,11 +474,13 @@ class CompositeResultsWriter(ResultsWriter):
             raise RuntimeError("This composite results writer is already active")
         exit_stack = ExitStack()
         try:
-            self._active_writers = tuple(
-                exit_stack.enter_context(writer) for writer in self.writers if writer.publishes_durable_state
-            ) + tuple(
+            reporting_writers = tuple(
                 exit_stack.enter_context(writer) for writer in self.writers if not writer.publishes_durable_state
             )
+            durable_writers = tuple(
+                exit_stack.enter_context(writer) for writer in self.writers if writer.publishes_durable_state
+            )
+            self._active_writers = durable_writers + reporting_writers
         except BaseException as exception:
             exit_stack.__exit__(type(exception), exception, exception.__traceback__)
             self._active_writers = self.writers
