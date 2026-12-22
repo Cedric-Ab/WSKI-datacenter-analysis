@@ -77,6 +77,51 @@ class CountryDatasetBuilderTests(unittest.TestCase):
 
         self.assertEqual(set(result["country_code"]), {"DE", "FR", "IT"})
 
+    def test_reports_excluded_countries_by_missing_dataset(self):
+        excluded = country_dataset.CountryDatasetBuilder(
+            self.datacenters,
+            self.energy_prices,
+            self.gdp,
+        ).get_excluded_countries_by_field()
+
+        self.assertEqual(excluded, {
+            "energy_price": ["Portugal"],
+            "gdp": ["Spain"],
+        })
+
+    def test_reports_country_for_each_missing_required_dataset(self):
+        energy_prices = self.energy_prices.copy()
+        energy_prices.loc[energy_prices["country_code"] == "IT", "energy_price"] = None
+
+        excluded = country_dataset.CountryDatasetBuilder(
+            self.datacenters,
+            energy_prices,
+            self.gdp,
+        ).get_excluded_countries_by_field()
+
+        self.assertEqual(excluded["energy_price"], ["Italy", "Portugal"])
+        self.assertEqual(excluded["gdp"], ["Spain"])
+
+    def test_reports_excluded_countries_that_had_datacenters(self):
+        datacenters = pd.concat([
+            self.datacenters,
+            pd.DataFrame({
+                "country_code": ["IT", "ES"],
+                "country": ["Italy", "Spain"],
+                "datacenters": [3, 0],
+            }),
+        ], ignore_index=True)
+        energy_prices = self.energy_prices.copy()
+        energy_prices.loc[energy_prices["country_code"] == "IT", "energy_price"] = None
+
+        excluded = country_dataset.CountryDatasetBuilder(
+            datacenters,
+            energy_prices,
+            self.gdp,
+        ).get_excluded_countries_with_datacenters()
+
+        self.assertEqual(excluded, ["Italy"])
+
     def test_builds_exclusion_report_with_all_missing_fields_and_datacenter_presence(self):
         datacenters = pd.concat([
             self.datacenters,

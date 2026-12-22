@@ -93,6 +93,11 @@ class CountryDatasetBuilder:
 
         return df_merged.loc[~incomplete_rows].copy()
 
+    def get_excluded_countries_by_field(self) -> dict[str, list[str]]:
+        """Return countries excluded from analysis, grouped by missing data column."""
+        df_merged = self._merge_source_data()
+        return self._get_excluded_countries_by_field(df_merged)
+
     @staticmethod
     def _get_excluded_countries_by_field(df_merged: pd.DataFrame) -> dict[str, list[str]]:
         missing_required_data = (
@@ -103,6 +108,11 @@ class CountryDatasetBuilder:
             column: df_merged.loc[missing_required_data[column], "country"].tolist()
             for column in COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS
         }
+
+    def get_excluded_countries_with_datacenters(self) -> list[str]:
+        """Return excluded countries with at least one recorded datacenter."""
+        df_merged = self._merge_source_data()
+        return self._get_excluded_countries_with_datacenters(df_merged)
 
     @staticmethod
     def _get_excluded_countries_with_datacenters(df_merged: pd.DataFrame) -> list[str]:
