@@ -472,7 +472,9 @@ class CompositeResultsWriter(ResultsWriter):
         exit_stack = ExitStack()
         try:
             self._active_writers = tuple(
-                exit_stack.enter_context(writer) for writer in self.writers
+                exit_stack.enter_context(writer) for writer in self.writers if writer.publishes_durable_state
+            ) + tuple(
+                exit_stack.enter_context(writer) for writer in self.writers if not writer.publishes_durable_state
             )
         except BaseException as exception:
             exit_stack.__exit__(type(exception), exception, exception.__traceback__)
