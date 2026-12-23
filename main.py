@@ -11,11 +11,8 @@ the previous bundle and its manifest under ``<output_root>/<run_id>/``.
 
 from analysis import bivariate
 from analysis import univariate_analysis
-from analysis.choropleth import (
-    datacenter_choropleth,
-    energy_price_choropleth,
-    gdp_choropleth,
-)
+from analysis.choropleth import common
+from analysis.choropleth import create_choropleth
 from analysis.country_dataset import CountryDatasetBuilder
 from parsing import parse_datacenter
 from parsing import parse_energy_prices
@@ -35,20 +32,26 @@ class MainRunner:
 
     @staticmethod
     def _export_choropleths(datacenters, energy_prices, gdp, results):
-        datacenter_data = datacenter_choropleth.prepare_datacenter_data(datacenters)
         results.write_plotly_html(
             "datacenters.choropleth",
-            datacenter_choropleth.create_datacenter_choropleth(datacenter_data),
+            create_choropleth(
+                datacenters,
+                **common.datacenter_choropleth_parameters(),
+            ),
         )
-        energy_price_data = energy_price_choropleth.prepare_energy_price_data(energy_prices)
         results.write_plotly_html(
             "energy_price.choropleth",
-            energy_price_choropleth.create_energy_price_choropleth(energy_price_data),
+            create_choropleth(
+                energy_prices,
+                **common.energy_price_choropleth_parameters(),
+            ),
         )
-        gdp_data = gdp_choropleth.prepare_gdp_data(gdp)
         results.write_plotly_html(
             "gdp.choropleth",
-            gdp_choropleth.create_gdp_choropleth(gdp_data),
+            create_choropleth(
+                gdp,
+                **common.gdp_choropleth_parameters(),
+            ),
         )
 
     def run(self) -> None:

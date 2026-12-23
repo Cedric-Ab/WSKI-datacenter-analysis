@@ -1,6 +1,3 @@
-from .common import create_choropleth, prepare_choropleth_data
+from .common import create_choropleth
 
-__all__ = [
-    "create_choropleth",
-    "prepare_choropleth_data",
-]
+__all__ = ["create_choropleth"]
