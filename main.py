@@ -11,8 +11,12 @@ the previous bundle and its manifest under ``<output_root>/<run_id>/``.
 
 from analysis import bivariate
 from analysis import univariate_analysis
-from analysis.choropleth import common
-from analysis.choropleth import create_choropleth
+from analysis.choropleth import (
+    create_choropleth,
+    datacenter_choropleth_parameters,
+    energy_price_choropleth_parameters,
+    gdp_choropleth_parameters,
+)
 from analysis.country_dataset import CountryDatasetBuilder
 from parsing import parse_datacenter
 from parsing import parse_energy_prices
@@ -36,21 +40,21 @@ class MainRunner:
             "datacenters.choropleth",
             create_choropleth(
                 datacenters,
-                **common.datacenter_choropleth_parameters(),
+                **datacenter_choropleth_parameters(),
             ),
         )
         results.write_plotly_html(
             "energy_price.choropleth",
             create_choropleth(
                 energy_prices,
-                **common.energy_price_choropleth_parameters(),
+                **energy_price_choropleth_parameters(),
             ),
         )
         results.write_plotly_html(
             "gdp.choropleth",
             create_choropleth(
                 gdp,
-                **common.gdp_choropleth_parameters(),
+                **gdp_choropleth_parameters(),
             ),
         )
 

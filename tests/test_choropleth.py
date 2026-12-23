@@ -4,8 +4,8 @@ import math
 import pandas as pd
 from plotly.graph_objects import Figure
 
-from analysis.choropleth import create_choropleth
-from analysis.choropleth.common import (
+from analysis.choropleth import (
+    create_choropleth,
     datacenter_choropleth_parameters,
     energy_price_choropleth_parameters,
     gdp_choropleth_parameters,
