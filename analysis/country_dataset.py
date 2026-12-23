@@ -2,16 +2,22 @@ import warnings
 
 import pandas as pd
 
+from shared_utils.constants import (
+    COUNTRY_CODE_COLUMN,
+    COUNTRY_COLUMN,
+    COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS,
+    DATACENTERS_COLUMN,
+    ENERGY_PRICE_COLUMN,
+    GDP_COLUMN,
+)
 from shared_utils.country_codes import normalize_country_name
 from shared_utils.df_utils import check_country_names, merge_outer
 
-COUNTRY_CODE_COLUMN = "country_code"
-COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS = ("energy_price", "gdp")
+SOURCE_NAMES = (DATACENTERS_COLUMN, "energy prices", GDP_COLUMN)
 
 
 def _validate_country_codes(data_frames):
-    source_names = ("datacenters", "energy prices", "GDP")
-    for source_name, df in zip(source_names, data_frames):
+    for source_name, df in zip(SOURCE_NAMES, data_frames):
         if COUNTRY_CODE_COLUMN not in df.columns:
             raise ValueError(
                 f"{source_name} data is missing the required {COUNTRY_CODE_COLUMN} "
@@ -37,15 +43,14 @@ def _validate_country_codes(data_frames):
 
 
 def _validate_country_names(data_frames):
-    source_names = ("datacenters", "energy prices", "GDP")
-    for source_name, df in zip(source_names, data_frames):
-        if "country" not in df.columns:
+    for source_name, df in zip(SOURCE_NAMES, data_frames):
+        if COUNTRY_COLUMN not in df.columns:
             raise ValueError(
-                f"{source_name} data is missing the required country column",
+                f"{source_name} data is missing the required {COUNTRY_COLUMN} column",
             )
 
         invalid_names = [
-            country for country in df["country"]
+            country for country in df[COUNTRY_COLUMN]
             if not isinstance(country, str)
                or not country.strip()
                or normalize_country_name(country) != country
@@ -105,7 +110,7 @@ class CountryDatasetBuilder:
         )
 
         return {
-            column: df_merged.loc[missing_required_data[column], "country"].tolist()
+            column: df_merged.loc[missing_required_data[column], COUNTRY_COLUMN].tolist()
             for column in COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS
         }
 
@@ -120,9 +125,9 @@ class CountryDatasetBuilder:
             df_merged[list(COUNTRY_INCLUSION_REQUIRED_DATA_COLUMNS)].isna()
         )
         excluded = missing_required_data.any(axis=1)
-        has_datacenters = df_merged["datacenters"].gt(0)
+        has_datacenters = df_merged[DATACENTERS_COLUMN].gt(0)
 
-        return df_merged.loc[excluded & has_datacenters, "country"].tolist()
+        return df_merged.loc[excluded & has_datacenters, COUNTRY_COLUMN].tolist()
 
     def get_exclusion_report(self) -> dict:
         """Return the exclusion audit for the merged country data."""
@@ -176,11 +181,9 @@ class CountryDatasetBuilder:
 
         country_columns = [
             column for column in df_merged.columns
-            if column.startswith("country_") and column != COUNTRY_CODE_COLUMN
+            if column.startswith(f"{COUNTRY_COLUMN}_") and column != COUNTRY_CODE_COLUMN
         ]
-        df_merged["country"] = df_merged[country_columns].bfill(axis=1).iloc[:, 0]
+        df_merged[COUNTRY_COLUMN] = df_merged[country_columns].bfill(axis=1).iloc[:, 0]
         df_merged = df_merged.drop(columns=country_columns)
-        df_merged["datacenters"] = df_merged["datacenters"].astype("Int64")
+        df_merged[DATACENTERS_COLUMN] = df_merged[DATACENTERS_COLUMN].astype("Int64")
         return df_merged
-
-

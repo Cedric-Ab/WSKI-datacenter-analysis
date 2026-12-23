@@ -6,17 +6,25 @@ from plotly.graph_objects import Figure
 
 from analysis.analysis_base import Analysis
 from shared_utils.country_codes import country_to_iso3
+from shared_utils.constants import (
+    COUNTRY_COLUMN,
+    DATACENTERS_COLUMN,
+    ENERGY_PRICE_COLUMN,
+    GDP_COLUMN,
+)
 from shared_utils.results import ResultsWriter
+
+ISO3_COLUMN = "iso3"
 
 
 class ChoroplethAnalysis(Analysis[None]):
     @staticmethod
     def datacenter_parameters() -> dict[str, object]:
         return {
-            "value_column": "datacenters",
+            "value_column": DATACENTERS_COLUMN,
             "log_scale": True,
             "title": "Number of datacenters by country",
-            "labels": {"datacenters": "Number of datacenters"},
+            "labels": {DATACENTERS_COLUMN: "Number of datacenters"},
             "color_scale": "YlOrRd",
             "value_format": ",.0f",
         }
@@ -24,9 +32,9 @@ class ChoroplethAnalysis(Analysis[None]):
     @staticmethod
     def energy_price_parameters() -> dict[str, object]:
         return {
-            "value_column": "energy_price",
+            "value_column": ENERGY_PRICE_COLUMN,
             "title": "Electricity price by country (USD/kWh, 2021)",
-            "labels": {"energy_price": "Energy price (USD/kWh)"},
+            "labels": {ENERGY_PRICE_COLUMN: "Energy price (USD/kWh)"},
             "color_scale": "YlOrRd",
             "value_format": ".3~f",
         }
@@ -34,10 +42,10 @@ class ChoroplethAnalysis(Analysis[None]):
     @staticmethod
     def gdp_parameters() -> dict[str, object]:
         return {
-            "value_column": "gdp",
+            "value_column": GDP_COLUMN,
             "log_scale": True,
             "title": "GDP by country",
-            "labels": {"gdp": "GDP"},
+            "labels": {GDP_COLUMN: "GDP"},
             "color_scale": "YlOrRd",
         }
 
@@ -123,9 +131,7 @@ class ChoroplethAnalysis(Analysis[None]):
         return None
 
     def _prepare_choropleth_data(self) -> None:
-        country_column = "country"
-        value_column = self.value_column
-        required_columns = {country_column, value_column}
+        required_columns = {COUNTRY_COLUMN, self.value_column}
         missing_columns = required_columns - set(self.data.columns)
         if missing_columns:
             raise ValueError(
@@ -135,22 +141,24 @@ class ChoroplethAnalysis(Analysis[None]):
         if self._data_prepared:
             return
 
-        self.data = self.data[[country_column, value_column]].dropna(
-            subset=[country_column, value_column],
-        ).copy()
-        self.data[country_column] = self.data[country_column].astype("string").str.strip()
-        self.data = self.data.loc[self.data[country_column].ne("")].copy()
+        self.data = (
+            self.data[[COUNTRY_COLUMN, self.value_column]].dropna(
+                subset=[COUNTRY_COLUMN, self.value_column],
+            ).copy()
+        )
+        self.data[COUNTRY_COLUMN] = self.data[COUNTRY_COLUMN].astype("string").str.strip()
+        self.data = self.data.loc[self.data[COUNTRY_COLUMN].ne("")].copy()
         if self.log_scale:
-            values = pd.to_numeric(self.data[value_column], errors="coerce")
+            values = pd.to_numeric(self.data[self.value_column], errors="coerce")
             if values.isna().any():
                 raise ValueError("Log-scaled choropleth values must be numeric")
             if values.lt(0).any():
                 raise ValueError("Log-scaled choropleth values must be non-negative")
-            self.data[f"{value_column}_actual"] = values
-            self.data[value_column] = np.log1p(values)
+            self.data[f"{self.value_column}_actual"] = values
+            self.data[self.value_column] = np.log1p(values)
 
-        self.data["iso3"] = self.data[country_column].apply(country_to_iso3)
-        self.data = self.data.dropna(subset=["iso3"])
+        self.data[ISO3_COLUMN] = self.data[COUNTRY_COLUMN].apply(country_to_iso3)
+        self.data = self.data.dropna(subset=[ISO3_COLUMN])
 
         if self.data.empty:
             raise ValueError(
@@ -168,26 +176,19 @@ class ChoroplethAnalysis(Analysis[None]):
 
         import plotly.express as px
 
-        country_column = "country"
-        plot_data = self.data
-        value_column = self.value_column
-        log_scale = self.log_scale
-        labels = self.labels
-        value_format = self.value_format
-
-        display_label = (labels or {}).get(value_column) or value_column.replace("_", " ").title()
-        plot_labels = {**(labels or {}), value_column: display_label}
-        displayed_value_column = f"{value_column}_actual" if log_scale else value_column
+        display_label = (self.labels or {}).get(self.value_column) or self.value_column.replace("_", " ").title()
+        plot_labels = {**(self.labels or {}), self.value_column: display_label}
+        displayed_value_column = f"{self.value_column}_actual" if self.log_scale else self.value_column
         hover_value = "%{customdata[1]}"
-        if value_format is not None:
-            hover_value = f"%{{customdata[1]:{value_format}}}"
+        if self.value_format is not None:
+            hover_value = f"%{{customdata[1]:{self.value_format}}}"
 
         figure = px.choropleth(
-            plot_data,
-            locations="iso3",
+            self.data,
+            locations=ISO3_COLUMN,
             locationmode="ISO-3",
-            color=value_column,
-            custom_data=[country_column, displayed_value_column],
+            color=self.value_column,
+            custom_data=[COUNTRY_COLUMN, displayed_value_column],
             labels=plot_labels,
             color_continuous_scale=self.color_scale,
             projection="natural earth",
@@ -196,10 +197,10 @@ class ChoroplethAnalysis(Analysis[None]):
         figure.update_traces(
             hovertemplate=f"<b>%{{customdata[0]}}</b><br>{display_label}: {hover_value}<extra></extra>",
         )
-        if log_scale:
+        if self.log_scale:
             tick_values, tick_text = self._log_colorbar_ticks(
-                plot_data[f"{value_column}_actual"],
-                value_format,
+                self.data[f"{self.value_column}_actual"],
+                self.value_format,
             )
             figure.update_coloraxes(
                 colorbar={
@@ -208,13 +209,13 @@ class ChoroplethAnalysis(Analysis[None]):
                     "ticktext": tick_text,
                 },
             )
-        elif value_format is not None:
-            figure.update_coloraxes(colorbar={"tickformat": value_format})
+        elif self.value_format is not None:
+            figure.update_coloraxes(colorbar={"tickformat": self.value_format})
         figure.update_coloraxes(colorbar={"title": {"text": ""}})
         return figure
 
     def plot(self, writer: ResultsWriter | None = None) -> None:
-        self._figure: Figure = self._create_choropleth_figure()
+        self._figure = self._create_choropleth_figure()
         if writer is not None and self._figure is not None:
             writer.write_plotly_html(f"{self.analysis_name}.choropleth", self._figure)
 

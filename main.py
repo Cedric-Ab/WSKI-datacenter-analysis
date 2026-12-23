@@ -16,6 +16,12 @@ from analysis.country_dataset import CountryDatasetBuilder
 from parsing import parse_datacenter
 from parsing import parse_energy_prices
 from parsing import parse_gdp
+from shared_utils.constants import (
+    ALL,
+    DATACENTERS_COLUMN,
+    ENERGY_PRICE_COLUMN,
+    GDP_COLUMN,
+)
 from shared_utils.results import (
     CompositeResultsWriter,
     FileResultsWriter,
@@ -59,33 +65,46 @@ class MainRunner:
             exclusion_report = dataset_builder.get_exclusion_report()
 
             for (name, data) in [
-                ("datacenters.data", datacenters),
-                ("energy_price.data", energy_prices),
-                ("gdp.data", gdp),
+                (
+                    f"{DATACENTERS_COLUMN}.data",
+                    datacenters,
+                ),
+                (
+                    f"{ENERGY_PRICE_COLUMN}.data",
+                    energy_prices,
+                ),
+                (
+                    f"{GDP_COLUMN}.data",
+                    gdp,
+                ),
             ]:
                 results.write_dataframe(name, data)
 
-            results.write_dataframe("all.data", merged_data)
-            results.write_json("all.exclusion_report", exclusion_report)
+            results.write_dataframe(
+                f"{ALL}.data",
+                merged_data,
+            )
+            results.write_json(
+                f"{ALL}.exclusion_report",
+                exclusion_report,
+            )
 
             for analysis in [
-                univariate_analysis.UnivariateAnalysis(merged_data, "datacenters"),
-                univariate_analysis.UnivariateAnalysis(merged_data, "energy_price"),
-                univariate_analysis.UnivariateAnalysis(merged_data, "gdp"),
+                univariate_analysis.UnivariateAnalysis(merged_data, DATACENTERS_COLUMN),
+                univariate_analysis.UnivariateAnalysis(merged_data, ENERGY_PRICE_COLUMN),
+                univariate_analysis.UnivariateAnalysis(merged_data, GDP_COLUMN),
             ]:
                 analysis.run(writer=results)
 
             bivariate.BivariateAnalysis(
                 merged_data,
-                bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
-                bivariate.AxisSpec("energy_price"),
-                analysis_name="datacenters_vs_energy_price",
+                bivariate.AxisSpec(DATACENTERS_COLUMN, scale="log", regression_scale="log"),
+                bivariate.AxisSpec(ENERGY_PRICE_COLUMN),
             ).run(writer=results, regression_method="theil_sen")
             bivariate.BivariateAnalysis(
                 merged_data,
-                bivariate.AxisSpec("datacenters", scale="log", regression_scale="log"),
-                bivariate.AxisSpec("gdp", scale="log", regression_scale="log"),
-                analysis_name="datacenters_vs_gdp",
+                bivariate.AxisSpec(DATACENTERS_COLUMN, scale="log", regression_scale="log"),
+                bivariate.AxisSpec(GDP_COLUMN, scale="log", regression_scale="log"),
             ).run(writer=results, regression_method="theil_sen")
 
             self._export_choropleths(datacenters, energy_prices, gdp, results)

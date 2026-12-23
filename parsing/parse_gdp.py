@@ -4,6 +4,7 @@ import pandas as pd
 
 from analysis import bivariate
 from shared_utils import country_codes
+from shared_utils.constants import COUNTRY_CODE_COLUMN, COUNTRY_COLUMN, GDP_COLUMN
 from shared_utils.df_utils import check_country_names, merge_outer
 from parsing.html_table_parser import parse_html_table_rows
 
@@ -23,14 +24,14 @@ def parse_kaggle() -> pd.DataFrame:
     if "country" not in columns or "gdp (full value)" not in columns:
         raise ValueError("Kaggle GDP CSV must contain Country and GDP (Full Value) columns")
     df = df.rename(columns={
-        columns["country"]: "country",
-        columns["gdp (full value)"]: "gdp",
+        columns["country"]: COUNTRY_COLUMN,
+        columns["gdp (full value)"]: GDP_COLUMN,
     })
 
-    df["country"] = df["country"].apply(country_codes.normalize_country_name)
-    df["country_code"] = df["country"].apply(country_codes.country_to_iso2)
+    df[COUNTRY_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.normalize_country_name)
+    df[COUNTRY_CODE_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.country_to_iso2)
 
-    return df[["country", "country_code", "gdp"]]
+    return df[[COUNTRY_COLUMN, COUNTRY_CODE_COLUMN, GDP_COLUMN]]
 
 
 def parse_worldbank() -> pd.DataFrame:
@@ -121,19 +122,19 @@ def parse_worldbank() -> pd.DataFrame:
         raise ValueError("World Bank workbook does not contain GDP values for any year")
 
     df = df.rename(columns={
-        country_name_column: "country",
-        country_code_column: "country_code",
-        latest_year: "gdp"
+        country_name_column: COUNTRY_COLUMN,
+        country_code_column: COUNTRY_CODE_COLUMN,
+        latest_year: GDP_COLUMN
     })
 
-    df["country"] = df["country"].apply(country_codes.normalize_country_name)
-    df["country_code"] = df["country"].apply(country_codes.country_to_iso2)
+    df[COUNTRY_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.normalize_country_name)
+    df[COUNTRY_CODE_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.country_to_iso2)
 
-    df = df[["country", "country_code", "gdp"]]
-    df["gdp"] = pd.to_numeric(df["gdp"], errors="coerce")
-    df = df.dropna(subset=["gdp"], how="any")
+    df = df[[COUNTRY_COLUMN, COUNTRY_CODE_COLUMN, GDP_COLUMN]]
+    df[GDP_COLUMN] = pd.to_numeric(df[GDP_COLUMN], errors="coerce")
+    df = df.dropna(subset=[GDP_COLUMN], how="any")
 
-    return df[["country", "country_code", "gdp"]]
+    return df[[COUNTRY_COLUMN, COUNTRY_CODE_COLUMN, GDP_COLUMN]]
 
 
 def parse_worldometers() -> pd.DataFrame:
@@ -149,18 +150,18 @@ def parse_worldometers() -> pd.DataFrame:
     if not data:
         raise ValueError(f"No country and GDP rows found in {path_raw_data_worldometers}")
 
-    df = pd.DataFrame(data, columns=["country", "gdp"])
-    df["gdp"] = pd.to_numeric(
-        df["gdp"].str.replace(r"[$,]", "", regex=True),
+    df = pd.DataFrame(data, columns=[COUNTRY_COLUMN, GDP_COLUMN])
+    df[GDP_COLUMN] = pd.to_numeric(
+        df[GDP_COLUMN].str.replace(r"[$,]", "", regex=True),
         errors="coerce",
     )
-    df = df.dropna(subset=["gdp"])
+    df = df.dropna(subset=[GDP_COLUMN])
     if df.empty:
         raise ValueError(f"No numeric GDP values found in {path_raw_data_worldometers}")
-    df["gdp"] = df["gdp"].astype("int64")
-    df["country"] = df["country"].apply(country_codes.normalize_country_name)
-    df["country_code"] = df["country"].apply(country_codes.country_to_iso2)
-    df = df[["country_code", "country", "gdp"]]
+    df[GDP_COLUMN] = df[GDP_COLUMN].astype("int64")
+    df[COUNTRY_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.normalize_country_name)
+    df[COUNTRY_CODE_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.country_to_iso2)
+    df = df[[COUNTRY_CODE_COLUMN, COUNTRY_COLUMN, GDP_COLUMN]]
 
     return df
 
@@ -172,8 +173,13 @@ def merged_data_sets():
 
     check_country_names(df_kaggle, df_worldbank, df_worldometers)
 
-    df_merged = merge_outer(df_kaggle, df_worldbank, df_worldometers, on=["country_code", "country"],
-                            suffixes=["kaggle", "worldbank", "worldometers"])
+    df_merged = merge_outer(
+        df_kaggle,
+        df_worldbank,
+        df_worldometers,
+        on=[COUNTRY_CODE_COLUMN, COUNTRY_COLUMN],
+        suffixes=["kaggle", "worldbank", "worldometers"],
+    )
     return df_merged
 
 
@@ -182,10 +188,10 @@ def compare_data_sets():
 
     print(df.to_string())
 
-    gdp1 = "gdp_kaggle"
-    # gdp1 = "gdp_worldbank"
-    gdp2 = "gdp_worldbank"
-    # gdp2 = "gdp_worldometers"
+    gdp1 = f"{GDP_COLUMN}_kaggle"
+    # gdp1 = f"{GDP_COLUMN}_worldbank"
+    gdp2 = f"{GDP_COLUMN}_worldbank"
+    # gdp2 = f"{GDP_COLUMN}_worldometers"
 
     bivariate.bivariate_analysis(df.dropna(subset=[gdp1, gdp2]),
                                  gdp1, gdp2)
@@ -193,7 +199,7 @@ def compare_data_sets():
 
 def get_data() -> pd.DataFrame:
     return (parse_worldometers()
-            .dropna(subset=["gdp"], how="any"))
+            .dropna(subset=[GDP_COLUMN], how="any"))
 
 
 if __name__ == "__main__":

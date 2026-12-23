@@ -3,6 +3,7 @@ import os.path
 import pandas as pd
 
 from shared_utils import country_codes
+from shared_utils.constants import COUNTRY_CODE_COLUMN, COUNTRY_COLUMN, DATACENTERS_COLUMN
 from parsing.html_table_parser import parse_html_table_rows
 
 path_raw_data = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "datacenters",
@@ -21,13 +22,13 @@ def parse_raw_html_data():
 
 
 def data_to_df(data: list[tuple]) -> pd.DataFrame:
-    df = pd.DataFrame(data, columns=["country", "datacenters"])
-    df["datacenters"] = df["datacenters"].astype(int)
+    df = pd.DataFrame(data, columns=[COUNTRY_COLUMN, DATACENTERS_COLUMN])
+    df[DATACENTERS_COLUMN] = df[DATACENTERS_COLUMN].astype(int)
 
-    df["country"] = df["country"].apply(country_codes.normalize_country_name)
-    df["country_code"] = df["country"].apply(country_codes.country_to_iso2)
+    df[COUNTRY_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.normalize_country_name)
+    df[COUNTRY_CODE_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.country_to_iso2)
 
-    return df[["country_code", "country", "datacenters"]]
+    return df[[COUNTRY_CODE_COLUMN, COUNTRY_COLUMN, DATACENTERS_COLUMN]]
 
 
 def get_data() -> pd.DataFrame:

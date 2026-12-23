@@ -4,6 +4,7 @@ import pandas as pd
 
 from analysis import bivariate
 from shared_utils import country_codes
+from shared_utils.constants import COUNTRY_CODE_COLUMN, COUNTRY_COLUMN, ENERGY_PRICE_COLUMN
 from shared_utils.df_utils import check_country_names, merge_outer
 
 path_raw_data_bestbroad_banddeals = "bestbroad-banddeals-global-electricity-per-kwh-pricing-2021.xlsx"
@@ -31,19 +32,19 @@ def parse_bestbroad_banddeals():
     df.columns = [str(value).strip() if pd.notna(value) else "" for value in raw_df.iloc[header_index]]
     columns = {str(column).strip().casefold(): column for column in df.columns}
     df = df.rename(columns={
-        columns["country name"]: "country",
-        columns["country code"]: "country_code",
-        columns["average price of 1kw/h (usd)"]: "energy_price",
+        columns["country name"]: COUNTRY_COLUMN,
+        columns["country code"]: COUNTRY_CODE_COLUMN,
+        columns["average price of 1kw/h (usd)"]: ENERGY_PRICE_COLUMN,
     })
 
-    df["country"] = df["country"].apply(country_codes.normalize_country_name)
-    df["country_code"] = df["country"].apply(country_codes.country_to_iso2)
+    df[COUNTRY_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.normalize_country_name)
+    df[COUNTRY_CODE_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.country_to_iso2)
 
-    df["energy_price"] = pd.to_numeric(df["energy_price"], errors="coerce")
-    df = df.dropna(subset=["country", "energy_price"])
+    df[ENERGY_PRICE_COLUMN] = pd.to_numeric(df[ENERGY_PRICE_COLUMN], errors="coerce")
+    df = df.dropna(subset=[COUNTRY_COLUMN, ENERGY_PRICE_COLUMN])
     if df.empty:
         raise ValueError(f"No country and energy price rows found in {path_raw_data_bestbroad_banddeals}")
-    return df[["country_code", "country", "energy_price"]]
+    return df[[COUNTRY_CODE_COLUMN, COUNTRY_COLUMN, ENERGY_PRICE_COLUMN]]
 
 
 def parse_statista():
@@ -65,15 +66,15 @@ def parse_statista():
         raise ValueError(f"No country and energy price rows found in {path_raw_data_statista}")
 
     _, valid, countries, prices = best_candidate
-    df = pd.DataFrame({"country": countries[valid], "energy_price": prices[valid]})
-    df = df[~df["country"].str.casefold().isin({"country", "land", "countries"})]
+    df = pd.DataFrame({COUNTRY_COLUMN: countries[valid], ENERGY_PRICE_COLUMN: prices[valid]})
+    df = df[~df[COUNTRY_COLUMN].str.casefold().isin({"country", "land", "countries"})]
 
-    df["country"] = df["country"].apply(country_codes.normalize_country_name)
-    df["country_code"] = df["country"].apply(country_codes.country_to_iso2)
+    df[COUNTRY_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.normalize_country_name)
+    df[COUNTRY_CODE_COLUMN] = df[COUNTRY_COLUMN].apply(country_codes.country_to_iso2)
 
     if df.empty:
         raise ValueError(f"No valid country and energy price rows found in {path_raw_data_statista}")
-    return df[["country_code", "country", "energy_price"]]
+    return df[[COUNTRY_CODE_COLUMN, COUNTRY_COLUMN, ENERGY_PRICE_COLUMN]]
 
 
 def merged_data_sets():
@@ -82,7 +83,12 @@ def merged_data_sets():
 
     check_country_names(df_bb, df_statista)
 
-    df_merged = merge_outer(df_bb, df_statista, on=["country_code", "country"], suffixes=["bb", "statista"])
+    df_merged = merge_outer(
+        df_bb,
+        df_statista,
+        on=[COUNTRY_CODE_COLUMN, COUNTRY_COLUMN],
+        suffixes=["bb", "statista"],
+    )
     return df_merged
 
 
@@ -90,8 +96,11 @@ def compare_data_sets():
     df = merged_data_sets()
 
     print(df.to_string())
-    bivariate.bivariate_analysis(df.dropna(subset=["energy_price_bb", "energy_price_statista"]),
-                                 "energy_price_bb", "energy_price_statista")
+    bivariate.bivariate_analysis(
+        df.dropna(subset=[f"{ENERGY_PRICE_COLUMN}_bb", f"{ENERGY_PRICE_COLUMN}_statista"]),
+        f"{ENERGY_PRICE_COLUMN}_bb",
+        f"{ENERGY_PRICE_COLUMN}_statista",
+    )
 
 
 def get_data():

@@ -1,6 +1,8 @@
 from collections import Counter
 import pandas as pd
 
+from shared_utils.constants import COUNTRY_CODE_COLUMN, COUNTRY_COLUMN
+
 
 def _args_to_dfs(args) -> list[pd.DataFrame]:
     return list(args[0]) if isinstance(args[0], (list, tuple)) else list(args)
@@ -78,10 +80,10 @@ def merge_outer(*args, on=None, suffixes: list[str | None] | None = None):
 def check_country_names(*args):
     dfs = _args_to_dfs(args)
 
-    df_merged: pd.DataFrame = merge_outer(dfs, on="country_code")
+    df_merged: pd.DataFrame = merge_outer(dfs, on=COUNTRY_CODE_COLUMN)
 
     country_columns = [col_name for col_name in df_merged.columns.to_list()
-        if col_name.startswith("country") and col_name != "country_code"]
+        if col_name.startswith(COUNTRY_COLUMN) and col_name != COUNTRY_CODE_COLUMN]
 
     def compare(r, key1, key2):
         if key1 >= key2:
@@ -92,7 +94,7 @@ def check_country_names(*args):
 
         if r[key1] != r[key2]:
             print(
-                f"Country name mismatch for country code {r['country_code']}: "
+                f"Country name mismatch for country code {r[COUNTRY_CODE_COLUMN]}: "
                 f"{r[key1]} vs {r[key2]}",
             )
 
