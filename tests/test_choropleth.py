@@ -65,8 +65,8 @@ class ChoroplethTests(unittest.TestCase):
         self.assertIsNone(analysis.results)
         self.assertIsNone(analysis._get_result_state())
         self.assertEqual(list(analysis._figure.data[0].locations), ["DEU"])
-        writer.write_plotly_html.assert_called_once()
-        artifact_name, written_figure = writer.write_plotly_html.call_args.args
+        writer.write_plotly.assert_called_once()
+        artifact_name, written_figure = writer.write_plotly.call_args.args
         self.assertEqual(artifact_name, "value_map.choropleth")
         self.assertIsInstance(written_figure, Figure)
         self.assertEqual(list(written_figure.data[0].z), [2])

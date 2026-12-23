@@ -218,12 +218,12 @@ class BivariateTests(unittest.TestCase):
         with patch.object(bivariate.plt, "close", wraps=bivariate.plt.close) as close:
             analysis.plot(writer=writer)
 
-        writer.write_matplotlib_png.assert_called_once()
+        writer.write_matplotlib.assert_called_once()
         self.assertEqual(
-            writer.write_matplotlib_png.call_args.args[0],
+            writer.write_matplotlib.call_args.args[0],
             "x_vs_y.plot",
         )
-        figure = writer.write_matplotlib_png.call_args.args[1]
+        figure = writer.write_matplotlib.call_args.args[1]
         close.assert_called_once_with(figure)
         self.assertFalse(bivariate.plt.fignum_exists(figure.number))
 

@@ -259,7 +259,7 @@ class BivariateAnalysis(Analysis[CorrelationResults]):
             )
             plt.grid(True)
             if writer is not None:
-                writer.write_matplotlib_png(
+                writer.write_matplotlib(
                     f"{self.analysis_name}.plot",
                     figure,
                 )

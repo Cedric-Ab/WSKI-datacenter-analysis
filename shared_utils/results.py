@@ -4,6 +4,7 @@ import json
 import math
 import shutil
 import tempfile
+import warnings
 from collections.abc import Callable, Iterable
 from contextlib import ExitStack
 from datetime import datetime, timezone
@@ -61,11 +62,11 @@ class ResultsWriter(Protocol):
         """Stage or display JSON-serializable data."""
         ...
 
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
-        """Stage or display a Plotly figure as standalone HTML."""
+    def write_plotly(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        """Stage or display a Plotly figure as standalone HTML and, when possible, PNG."""
         ...
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+    def write_matplotlib(self, name: str, figure: matplotlib.figure.Figure) -> None:
         """Stage or display a Matplotlib figure as a PNG."""
         ...
 
@@ -122,14 +123,21 @@ class FileResultsWriter(ResultsWriter):
     def write_json(self, name: str, data: JsonValue) -> None:
         self._write_artifact(name, ".json", lambda path: self._json_write(path, data))
 
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+    def write_plotly(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+        html_name = self._validate_filename(name, ".html")
+        png_name = Path(html_name).with_suffix(".png").name
         self._write_artifact(
-            name,
+            html_name,
             ".html",
             lambda path: figure.write_html(path, full_html=True, include_plotlyjs=True),
         )
+        self._write_artifact(
+            png_name,
+            ".png",
+            lambda path: figure.write_image(path, format="png"),
+        )
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+    def write_matplotlib(self, name: str, figure: matplotlib.figure.Figure) -> None:
         self._write_artifact(
             name,
             ".png",
@@ -258,9 +266,9 @@ class FileResultsWriter(ResultsWriter):
             raise ValueError("Artifact names must be non-empty strings")
         filename = name.strip()
         if (
-            not FileResultsWriter._is_safe_path_component(filename)
-            or "\\" in filename
-            or filename.endswith((".", " "))
+                not FileResultsWriter._is_safe_path_component(filename)
+                or "\\" in filename
+                or filename.endswith((".", " "))
         ):
             raise ValueError("Artifacts must be written directly in the output root")
         suffix = Path(filename).suffix.casefold()
@@ -383,10 +391,10 @@ class NameReportingResultsWriter(ResultsWriter):
     def write_json(self, name: str, data: JsonValue) -> None:
         self._names.append(name)
 
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+    def write_plotly(self, name: str, figure: plotly.graph_objects.Figure) -> None:
         self._names.append(name)
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+    def write_matplotlib(self, name: str, figure: matplotlib.figure.Figure) -> None:
         self._names.append(name)
 
     def commit(self) -> None:
@@ -434,12 +442,12 @@ class InteractiveResultsWriter(ResultsWriter):
     def write_json(self, name: str, data: JsonValue) -> None:
         self._print_section(name, json.dumps(data, ensure_ascii=False, indent=2))
 
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+    def write_plotly(self, name: str, figure: plotly.graph_objects.Figure) -> None:
         if "." in name:
             self._print_section(name, "Interactive plot")
         figure.show()
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+    def write_matplotlib(self, name: str, figure: matplotlib.figure.Figure) -> None:
         from matplotlib import pyplot
 
         self._print_section(name, "Interactive plot")
@@ -506,13 +514,13 @@ class CompositeResultsWriter(ResultsWriter):
         for writer in self._active_writers:
             writer.write_json(name, data)
 
-    def write_plotly_html(self, name: str, figure: plotly.graph_objects.Figure) -> None:
+    def write_plotly(self, name: str, figure: plotly.graph_objects.Figure) -> None:
         for writer in self._active_writers:
-            writer.write_plotly_html(name, figure)
+            writer.write_plotly(name, figure)
 
-    def write_matplotlib_png(self, name: str, figure: matplotlib.figure.Figure) -> None:
+    def write_matplotlib(self, name: str, figure: matplotlib.figure.Figure) -> None:
         for writer in self._active_writers:
-            writer.write_matplotlib_png(name, figure)
+            writer.write_matplotlib(name, figure)
 
     def commit(self) -> None:
         for writer in [w for w in self._active_writers if w.publishes_durable_state]:

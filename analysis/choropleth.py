@@ -229,7 +229,7 @@ class ChoroplethAnalysis(Analysis[None]):
     def plot(self, writer: ResultsWriter | None = None) -> None:
         self._figure = self._create_choropleth_figure()
         if writer is not None and self._figure is not None:
-            writer.write_plotly_html(f"{self.analysis_name}.choropleth", self._figure)
+            writer.write_plotly(f"{self.analysis_name}.choropleth", self._figure)
 
     def show(self) -> None:
         if self._figure is None:

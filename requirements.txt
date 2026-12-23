@@ -1,4 +1,5 @@
 matplotlib
+kaleido>=1.0
 numpy
 openpyxl
 pandas

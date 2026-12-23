@@ -93,7 +93,7 @@ class InteractiveResultsWriterTests(unittest.TestCase):
         output = io.StringIO()
 
         with redirect_stdout(output), patch("matplotlib.pyplot.show"):
-            writer.write_matplotlib_png("datacenters_vs_gdp", figure)
+            writer.write_matplotlib("datacenters_vs_gdp", figure)
 
         self.assertIn("DATACENTERS VS GDP", output.getvalue())
         self.assertIn("Interactive plot", output.getvalue())
@@ -105,9 +105,9 @@ class InteractiveResultsWriterTests(unittest.TestCase):
         output = io.StringIO()
 
         with redirect_stdout(output):
-            self.assertIsNone(writer.write_plotly_html("datacenters.energy_prices", plotly_figure))
+            self.assertIsNone(writer.write_plotly("datacenters.energy_prices", plotly_figure))
             with patch("matplotlib.pyplot.show") as show_matplotlib:
-                self.assertIsNone(writer.write_matplotlib_png("gdp.source_comparison", matplotlib_figure))
+                self.assertIsNone(writer.write_matplotlib("gdp.source_comparison", matplotlib_figure))
 
         self.assertTrue(plotly_figure.shown)
         self.assertTrue(matplotlib_figure.shown)

@@ -26,11 +26,11 @@ class _RecordingResultsWriter:
     def write_json(self, name, data):
         self.calls.append(("write_json", name, data))
 
-    def write_plotly_html(self, name, figure):
-        self.calls.append(("write_plotly_html", name, figure))
+    def write_plotly(self, name, figure):
+        self.calls.append(("write_plotly", name, figure))
 
-    def write_matplotlib_png(self, name, figure):
-        self.calls.append(("write_matplotlib_png", name, figure))
+    def write_matplotlib(self, name, figure):
+        self.calls.append(("write_matplotlib", name, figure))
 
     def commit(self):
         self.calls.append(("commit",))
@@ -52,8 +52,8 @@ class CompositeResultsWriterTests(unittest.TestCase):
 
         self.assertIsNone(writer.write_dataframe("table", dataframe))
         self.assertIsNone(writer.write_json("report", {"count": 1}))
-        self.assertIsNone(writer.write_plotly_html("map", plotly_figure))
-        self.assertIsNone(writer.write_matplotlib_png("analysis", matplotlib_figure))
+        self.assertIsNone(writer.write_plotly("map", plotly_figure))
+        self.assertIsNone(writer.write_matplotlib("analysis", matplotlib_figure))
         self.assertIsNone(writer.commit())
         writer.abort()
 
@@ -63,8 +63,8 @@ class CompositeResultsWriterTests(unittest.TestCase):
             [
                 "write_dataframe",
                 "write_json",
-                "write_plotly_html",
-                "write_matplotlib_png",
+                "write_plotly",
+                "write_matplotlib",
                 "commit",
                 "abort",
             ],

@@ -45,7 +45,7 @@ class MultivariateAnalysisTests(unittest.TestCase):
                 patch.object(multivariate.plt, "close") as close:
             analysis.plot(writer=writer)
 
-        writer.write_matplotlib_png.assert_called_once_with("multivariate_analysis", figure)
+        writer.write_matplotlib.assert_called_once_with("multivariate_analysis", figure)
         close.assert_called_once_with(figure)
 
 

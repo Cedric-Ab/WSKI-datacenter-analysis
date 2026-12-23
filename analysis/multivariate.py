@@ -21,7 +21,7 @@ class MultivariateAnalysis(Analysis[None]):
         pairplot = sns.pairplot(self.df[self.cols])
         if writer is not None:
             try:
-                writer.write_matplotlib_png("multivariate_analysis", pairplot.fig)
+                writer.write_matplotlib("multivariate_analysis", pairplot.fig)
             finally:
                 plt.close(pairplot.fig)
 

@@ -82,6 +82,10 @@ class MainTests(unittest.TestCase):
                     "main.ChoroplethAnalysis",
                     wraps=main.ChoroplethAnalysis,
                 ) as create_analysis,
+                patch(
+                    "plotly.graph_objects.Figure.write_image",
+                    side_effect=lambda path, format: Path(path).write_bytes(b"\x89PNG\r\n\x1a\n"),
+                ),
                 patch("main.bivariate.plt.show") as show_plot,
                 patch("main.FileResultsWriter", side_effect=AssertionError("unexpected writer construction")) as create_writer,
                 warnings.catch_warnings(),
@@ -206,14 +210,20 @@ class MainTests(unittest.TestCase):
                 "datacenters_vs_energy_price.plot.png",
                 "datacenters_vs_gdp.plot.png",
                 "datacenters.choropleth.html",
+                "datacenters.choropleth.png",
                 "energy_price.choropleth.html",
+                "energy_price.choropleth.png",
                 "gdp.choropleth.html",
+                "gdp.choropleth.png",
             })
 
             for artifact in (
                 "datacenters.choropleth.html",
+                "datacenters.choropleth.png",
                 "energy_price.choropleth.html",
+                "energy_price.choropleth.png",
                 "gdp.choropleth.html",
+                "gdp.choropleth.png",
             ):
                 self.assertTrue((output_root / artifact).is_file(), artifact)
 
@@ -237,8 +247,12 @@ class MainTests(unittest.TestCase):
                 ),
                 patch("main.InteractiveResultsWriter.write_dataframe"),
                 patch("main.InteractiveResultsWriter.write_json"),
-                patch("main.InteractiveResultsWriter.write_plotly_html"),
-                patch("main.InteractiveResultsWriter.write_matplotlib_png"),
+                patch("main.InteractiveResultsWriter.write_plotly"),
+                patch("main.InteractiveResultsWriter.write_matplotlib"),
+                patch(
+                    "plotly.graph_objects.Figure.write_image",
+                    side_effect=lambda path, format: Path(path).write_bytes(b"\x89PNG\r\n\x1a\n"),
+                ),
                 warnings.catch_warnings(),
             ):
                 warnings.simplefilter("ignore")

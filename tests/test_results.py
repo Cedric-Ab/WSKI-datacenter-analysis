@@ -28,6 +28,8 @@ class _PlotlyFigureStub:
     def __init__(self):
         self.full_html = None
         self.include_plotlyjs = None
+        self.image_format = None
+        self.image_error = None
 
     def write_html(self, path, full_html, include_plotlyjs):
         self.full_html = full_html
@@ -36,6 +38,12 @@ class _PlotlyFigureStub:
             "<html><script>plotly.min.js</script><script>Plotly.newPlot()</script></html>",
             encoding="utf-8",
         )
+
+    def write_image(self, path, format):
+        self.image_format = format
+        if self.image_error is not None:
+            raise self.image_error
+        path.write_bytes(b"\x89PNG\r\n\x1a\nresults-writer-test")
 
 
 class _MatplotlibFigureStub:
@@ -82,12 +90,13 @@ class FileResultsWriterTests(unittest.TestCase):
             csv_path = output_root / "table.csv"
             json_path = output_root / "report.json"
             html_path = output_root / "map.html"
+            plotly_png_path = output_root / "map.png"
             png_path = output_root / "analysis.png"
 
             self.assertIsNone(writer.write_dataframe("table", table))
             self.assertIsNone(writer.write_json("report", {"count": 2, "excluded": ["C"]}))
-            self.assertIsNone(writer.write_plotly_html("map", plot))
-            self.assertIsNone(writer.write_matplotlib_png("analysis", matplotlib_figure))
+            self.assertIsNone(writer.write_plotly("map", plot))
+            self.assertIsNone(writer.write_matplotlib("analysis", matplotlib_figure))
 
             self.assertFalse(csv_path.exists())
             self.assertIsNone(writer.commit())
@@ -97,17 +106,19 @@ class FileResultsWriterTests(unittest.TestCase):
                 self.assertEqual(json.load(report_file), {"count": 2, "excluded": ["C"]})
             self.assertIn("Plotly.newPlot", html_path.read_text(encoding="utf-8"))
             self.assertIn("plotly.min.js", html_path.read_text(encoding="utf-8").lower())
+            self.assertEqual(plotly_png_path.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
             self.assertEqual(png_path.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
             self.assertFalse(table.index_argument)
             self.assertTrue(plot.full_html)
             self.assertTrue(plot.include_plotlyjs)
+            self.assertEqual(plot.image_format, "png")
             self.assertEqual(matplotlib_figure.format, "png")
 
             manifest = json.loads((output_root / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["run_id"], writer.run_id)
             self.assertEqual(
                 manifest["artifacts"],
-                ["table.csv", "report.json", "map.html", "analysis.png"],
+                ["table.csv", "report.json", "map.html", "map.png", "analysis.png"],
             )
 
 
@@ -188,6 +199,21 @@ class FileResultsWriterTests(unittest.TestCase):
             self.assertFalse((output_root / "manifest.json").exists())
             self.assertEqual(list(output_root.glob("*/manifest.json")), [])
             self.assertFalse(writer._staging_dir.exists())
+
+    def test_plotly_image_failure_raises_and_aborts_bundle(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_root = Path(temporary_directory) / "results"
+            plot = _PlotlyFigureStub()
+            plot.image_error = RuntimeError("image export failed")
+
+            with self.assertRaisesRegex(RuntimeError, "image export failed"):
+                with FileResultsWriter(output_root) as writer:
+                    writer.write_plotly("map", plot)
+
+            self.assertFalse((output_root / "map.html").exists())
+            self.assertFalse((output_root / "map.png").exists())
+            self.assertFalse((output_root / "manifest.json").exists())
+            self.assertEqual(list(output_root.glob(".results-staging-*")), [])
 
     def test_aborted_bundle_does_not_change_the_active_results(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -331,9 +357,9 @@ class NameReportingResultsWriterTests(unittest.TestCase):
         with redirect_stdout(output):
             writer.write_dataframe(expected_names[0], dataframe)
             writer.write_json(expected_names[1], {"count": 1})
-            writer.write_plotly_html(expected_names[2], plotly_figure)
+            writer.write_plotly(expected_names[2], plotly_figure)
             writer.write_json(expected_names[3], {"slope": 1})
-            writer.write_matplotlib_png(expected_names[4], matplotlib_figure)
+            writer.write_matplotlib(expected_names[4], matplotlib_figure)
 
             self.assertEqual(output.getvalue(), "")
             writer.commit()
