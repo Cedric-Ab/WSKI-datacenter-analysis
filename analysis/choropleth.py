@@ -44,15 +44,18 @@ class ChoroplethAnalysis(Analysis[None]):
         return {
             "value_column": GDP_COLUMN,
             "log_scale": True,
-            "title": "GDP by country",
-            "labels": {GDP_COLUMN: "GDP"},
+            "title": "GDP by country (USD billions)",
+            "labels": {GDP_COLUMN: "GDP (USD billions)"},
             "color_scale": "YlOrRd",
+            "value_format": ",.3~f",
+            "display_divisor": 1_000_000_000,
         }
 
     @staticmethod
     def _log_colorbar_ticks(
         values: pd.Series,
         value_format: str | None = None,
+        display_divisor: float = 1.0,
     ) -> tuple[list[float], list[str]]:
         minimum = float(values.min())
         maximum = float(values.max())
@@ -93,7 +96,7 @@ class ChoroplethAnalysis(Analysis[None]):
             format_spec = value_format.replace("~", "")
             tick_text = []
             for value in raw_ticks:
-                formatted_value = format(value, format_spec)
+                formatted_value = format(value / display_divisor, format_spec)
                 if trim_zeros:
                     mantissa, separator, exponent = formatted_value.partition("e")
                     if not separator:
@@ -114,8 +117,11 @@ class ChoroplethAnalysis(Analysis[None]):
         labels: dict[str, str] | None = None,
         color_scale: str = "YlOrRd",
         value_format: str | None = None,
+        display_divisor: float = 1.0,
         analysis_name: str | None = None,
     ):
+        if not math.isfinite(display_divisor) or display_divisor <= 0:
+            raise ValueError("display_divisor must be a positive finite number")
         self.data = data.copy()
         self.value_column = value_column
         self.log_scale = log_scale
@@ -123,6 +129,7 @@ class ChoroplethAnalysis(Analysis[None]):
         self.labels = labels
         self.color_scale = color_scale
         self.value_format = value_format
+        self.display_divisor = display_divisor
         self.analysis_name = analysis_name or value_column
         self._data_prepared = False
         self._figure: Figure | None = None
@@ -179,16 +186,20 @@ class ChoroplethAnalysis(Analysis[None]):
         display_label = (self.labels or {}).get(self.value_column) or self.value_column.replace("_", " ").title()
         plot_labels = {**(self.labels or {}), self.value_column: display_label}
         displayed_value_column = f"{self.value_column}_actual" if self.log_scale else self.value_column
+        plot_data = self.data.copy()
+        plot_data["_display_value"] = plot_data[displayed_value_column] / self.display_divisor
+        if not self.log_scale:
+            plot_data[self.value_column] = plot_data[self.value_column] / self.display_divisor
         hover_value = "%{customdata[1]}"
         if self.value_format is not None:
             hover_value = f"%{{customdata[1]:{self.value_format}}}"
 
         figure = px.choropleth(
-            self.data,
+            plot_data,
             locations=ISO3_COLUMN,
             locationmode="ISO-3",
             color=self.value_column,
-            custom_data=[COUNTRY_COLUMN, displayed_value_column],
+            custom_data=[COUNTRY_COLUMN, "_display_value"],
             labels=plot_labels,
             color_continuous_scale=self.color_scale,
             projection="natural earth",
@@ -201,6 +212,7 @@ class ChoroplethAnalysis(Analysis[None]):
             tick_values, tick_text = self._log_colorbar_ticks(
                 self.data[f"{self.value_column}_actual"],
                 self.value_format,
+                self.display_divisor,
             )
             figure.update_coloraxes(
                 colorbar={

@@ -119,9 +119,11 @@ class MainTests(unittest.TestCase):
             self.assertEqual(analysis_calls[2].kwargs, {
                 "value_column": "gdp",
                 "log_scale": True,
-                "title": "GDP by country",
-                "labels": {"gdp": "GDP"},
+                "title": "GDP by country (USD billions)",
+                "labels": {"gdp": "GDP (USD billions)"},
                 "color_scale": "YlOrRd",
+                "value_format": ",.3~f",
+                "display_divisor": 1_000_000_000,
             })
             show_plot.assert_not_called()
 

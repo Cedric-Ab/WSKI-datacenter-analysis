@@ -93,9 +93,11 @@ class ChoroplethTests(unittest.TestCase):
         self.assertEqual(ChoroplethAnalysis.gdp_parameters(), {
             "value_column": "gdp",
             "log_scale": True,
-            "title": "GDP by country",
-            "labels": {"gdp": "GDP"},
+            "title": "GDP by country (USD billions)",
+            "labels": {"gdp": "GDP (USD billions)"},
             "color_scale": "YlOrRd",
+            "value_format": ",.3~f",
+            "display_divisor": 1_000_000_000,
         })
 
     def test_choropleth_functions_are_class_methods_not_module_functions(self):
@@ -176,6 +178,34 @@ class ChoroplethTests(unittest.TestCase):
         self.assertEqual(colorbar.tickmode, "array")
         self.assertEqual(list(colorbar.ticktext), ["0", "1", "9"])
         self.assertEqual(list(colorbar.tickvals), [0, math.log1p(1), math.log1p(9)])
+
+    def test_gdp_choropleth_displays_billions_without_changing_color_scale(self):
+        data = pd.DataFrame({
+            "country": ["Germany", "France"],
+            "gdp": [4_000_000_000_000, 3_000_000_000],
+        })
+
+        figure = self.calculate_figure(ChoroplethAnalysis(
+            data,
+            **ChoroplethAnalysis.gdp_parameters(),
+        ))
+
+        self.assertEqual(list(figure.data[0].z), [
+            math.log1p(4_000_000_000_000),
+            math.log1p(3_000_000_000),
+        ])
+        self.assertEqual(figure.data[0].customdata[:, 1].tolist(), [4000, 3])
+        self.assertIn("GDP (USD billions): %{customdata[1]:,.3~f}", figure.data[0].hovertemplate)
+        self.assertEqual(
+            list(figure.layout.coloraxis.colorbar.ticktext),
+            ["3", "10", "100", "1,000", "4,000"],
+        )
+        self.assertEqual(
+            list(figure.layout.coloraxis.colorbar.tickvals),
+            [math.log1p(value) for value in [3_000_000_000, 10_000_000_000,
+                                             100_000_000_000, 1_000_000_000_000,
+                                             4_000_000_000_000]],
+        )
 
     def test_log_scale_colorbar_uses_value_format_without_changing_positions(self):
         data = pd.DataFrame({"country": ["Germany", "France"], "value": [0, 9]})
