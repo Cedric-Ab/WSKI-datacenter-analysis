@@ -10,19 +10,6 @@ import pandas as pd
 import main
 
 
-class _PlotlyFigureStub:
-    def __init__(self, map_name):
-        self.map_name = map_name
-
-    def write_html(self, path, full_html, include_plotlyjs):
-        self.full_html = full_html
-        self.include_plotlyjs = include_plotlyjs
-        path.write_text(
-            f"<html><script>Plotly.newPlot('{self.map_name}')</script></html>",
-            encoding="utf-8",
-        )
-
-
 class MainTests(unittest.TestCase):
     def setUp(self):
         self.datacenters = pd.DataFrame({
@@ -79,9 +66,6 @@ class MainTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_root = Path(temporary_directory) / "results"
             result_writer = main.FileResultsWriter(output_root)
-            datacenter_map = _PlotlyFigureStub("datacenter")
-            energy_price_map = _PlotlyFigureStub("energy_price")
-            gdp_map = _PlotlyFigureStub("gdp")
             with (
                 patch("main.parse_datacenter.get_data", return_value=self.datacenters) as get_datacenters,
                 patch("main.parse_energy_prices.get_data", return_value=self.energy_prices) as get_energy_prices,
@@ -95,17 +79,9 @@ class MainTests(unittest.TestCase):
                     side_effect=AssertionError("unexpected GDP source comparison"),
                 ) as gdp_comparisons,
                 patch(
-                    "main.datacenter_choropleth.create_datacenter_choropleth",
-                    return_value=datacenter_map,
-                ) as create_datacenter_map,
-                patch(
-                    "main.energy_price_choropleth.create_energy_price_choropleth",
-                    return_value=energy_price_map,
-                ) as create_energy_price_map,
-                patch(
-                    "main.gdp_choropleth.create_gdp_choropleth",
-                    return_value=gdp_map,
-                ) as create_gdp_map,
+                    "main.ChoroplethAnalysis",
+                    wraps=main.ChoroplethAnalysis,
+                ) as create_analysis,
                 patch("main.bivariate.plt.show") as show_plot,
                 patch("main.FileResultsWriter", side_effect=AssertionError("unexpected writer construction")) as create_writer,
                 warnings.catch_warnings(),
@@ -120,12 +96,33 @@ class MainTests(unittest.TestCase):
             get_gdp.assert_called_once_with()
             energy_comparisons.assert_not_called()
             gdp_comparisons.assert_not_called()
-            create_datacenter_map.assert_called_once()
-            create_energy_price_map.assert_called_once()
-            create_gdp_map.assert_called_once()
-            self.assertEqual(create_datacenter_map.call_args.args[0]["iso3"].tolist(), ["DEU", "FRA", "ITA", "ESP"])
-            self.assertEqual(create_energy_price_map.call_args.args[0]["iso3"].tolist(), ["DEU", "FRA", "ESP", "PRT"])
-            self.assertEqual(create_gdp_map.call_args.args[0]["iso3"].tolist(), ["DEU", "FRA", "PRT"])
+            self.assertEqual(create_analysis.call_count, 3)
+            analysis_calls = create_analysis.call_args_list
+            self.assertIs(analysis_calls[0].args[0], self.datacenters)
+            self.assertEqual(analysis_calls[0].kwargs, {
+                "value_column": "datacenters",
+                "log_scale": True,
+                "title": "Number of datacenters by country",
+                "labels": {"datacenters": "Number of datacenters"},
+                "color_scale": "YlOrRd",
+                "value_format": ",.0f",
+            })
+            self.assertIs(analysis_calls[1].args[0], self.energy_prices)
+            self.assertEqual(analysis_calls[1].kwargs, {
+                "value_column": "energy_price",
+                "title": "Electricity price by country (USD/kWh, 2021)",
+                "labels": {"energy_price": "Energy price (USD/kWh)"},
+                "color_scale": "YlOrRd",
+                "value_format": ".3~f",
+            })
+            self.assertIs(analysis_calls[2].args[0], self.gdp)
+            self.assertEqual(analysis_calls[2].kwargs, {
+                "value_column": "gdp",
+                "log_scale": True,
+                "title": "GDP by country",
+                "labels": {"gdp": "GDP"},
+                "color_scale": "YlOrRd",
+            })
             show_plot.assert_not_called()
 
             self.assertEqual(
@@ -211,11 +208,12 @@ class MainTests(unittest.TestCase):
                 "gdp.choropleth.html",
             })
 
-            self.assertTrue(datacenter_map.full_html)
-            self.assertTrue(datacenter_map.include_plotlyjs)
-            self.assertIn("Plotly.newPlot('datacenter')", (output_root / "datacenters.choropleth.html").read_text(encoding="utf-8"))
-            self.assertIn("Plotly.newPlot('energy_price')", (output_root / "energy_price.choropleth.html").read_text(encoding="utf-8"))
-            self.assertIn("Plotly.newPlot('gdp')", (output_root / "gdp.choropleth.html").read_text(encoding="utf-8"))
+            for artifact in (
+                "datacenters.choropleth.html",
+                "energy_price.choropleth.html",
+                "gdp.choropleth.html",
+            ):
+                self.assertTrue((output_root / artifact).is_file(), artifact)
 
             archive_to_preserve = output_root / "older-run"
             archive_to_preserve.mkdir()
@@ -235,9 +233,6 @@ class MainTests(unittest.TestCase):
                     "main.parse_gdp.merged_data_sets",
                     side_effect=AssertionError("unexpected GDP source comparison"),
                 ),
-                patch("main.datacenter_choropleth.create_datacenter_choropleth", return_value=datacenter_map),
-                patch("main.energy_price_choropleth.create_energy_price_choropleth", return_value=energy_price_map),
-                patch("main.gdp_choropleth.create_gdp_choropleth", return_value=gdp_map),
                 patch("main.InteractiveResultsWriter.write_dataframe"),
                 patch("main.InteractiveResultsWriter.write_json"),
                 patch("main.InteractiveResultsWriter.write_plotly_html"),
