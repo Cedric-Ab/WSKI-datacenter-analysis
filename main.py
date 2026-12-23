@@ -11,12 +11,7 @@ the previous bundle and its manifest under ``<output_root>/<run_id>/``.
 
 from analysis import bivariate
 from analysis import univariate_analysis
-from analysis.choropleth import (
-    create_choropleth,
-    datacenter_choropleth_parameters,
-    energy_price_choropleth_parameters,
-    gdp_choropleth_parameters,
-)
+from analysis.choropleth import ChoroplethAnalysis
 from analysis.country_dataset import CountryDatasetBuilder
 from parsing import parse_datacenter
 from parsing import parse_energy_prices
@@ -36,27 +31,18 @@ class MainRunner:
 
     @staticmethod
     def _export_choropleths(datacenters, energy_prices, gdp, results):
-        results.write_plotly_html(
-            "datacenters.choropleth",
-            create_choropleth(
-                datacenters,
-                **datacenter_choropleth_parameters(),
-            ),
-        )
-        results.write_plotly_html(
-            "energy_price.choropleth",
-            create_choropleth(
-                energy_prices,
-                **energy_price_choropleth_parameters(),
-            ),
-        )
-        results.write_plotly_html(
-            "gdp.choropleth",
-            create_choropleth(
-                gdp,
-                **gdp_choropleth_parameters(),
-            ),
-        )
+        ChoroplethAnalysis(
+            datacenters,
+            **ChoroplethAnalysis.datacenter_parameters(),
+        ).run(writer=results)
+        ChoroplethAnalysis(
+            energy_prices,
+            **ChoroplethAnalysis.energy_price_parameters(),
+        ).run(writer=results)
+        ChoroplethAnalysis(
+            gdp,
+            **ChoroplethAnalysis.gdp_parameters(),
+        ).run(writer=results)
 
     def run(self) -> None:
         with self.result_writer as results:
