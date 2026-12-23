@@ -45,6 +45,19 @@ class AnalysisBaseTests(unittest.TestCase):
         self.assertFalse(hasattr(analysis, "report"))
         self.assertEqual(analysis.run(), _ResultSnapshot(None))
 
+    def test_analysis_without_result_state_returns_none(self):
+        class StatelessAnalysis(Analysis[None]):
+            def _get_result_state(self):
+                return None
+
+            def calculate(self):
+                pass
+
+        analysis = StatelessAnalysis()
+
+        self.assertIsNone(analysis.results)
+        self.assertIsNone(analysis.run())
+
     def test_run_calculates_and_reports_without_plotting(self):
         events = []
 

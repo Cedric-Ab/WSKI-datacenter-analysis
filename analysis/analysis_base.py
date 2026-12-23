@@ -25,16 +25,22 @@ class ReportingCapability(Protocol):
 
 class Analysis(ABC, Generic[ResultT]):
     @abstractmethod
-    def _get_result_state(self) -> ResultState[ResultT]: ...
+    def _get_result_state(self) -> ResultState[ResultT] | None: ...
 
     @abstractmethod
     def calculate(self, *args: Any, **kwargs: Any) -> ResultT | None: ...
 
     @property
-    def results(self) -> ResultT:
-        return self._get_result_state().to_unmodifiable()
+    def results(self) -> ResultT | None:
+        result_state = self._get_result_state()
+        return None if result_state is None else result_state.to_unmodifiable()
 
-    def run(self, *args: Any, writer: ResultsWriter | None = None, **kwargs: Any) -> ResultT:
+    def run(
+        self,
+        *args: Any,
+        writer: ResultsWriter | None = None,
+        **kwargs: Any,
+    ) -> ResultT | None:
         self.calculate(*args, **kwargs)
         plotting = self if isinstance(self, PlottingCapability) else None
         reporting = self if isinstance(self, ReportingCapability) else None

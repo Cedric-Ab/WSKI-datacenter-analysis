@@ -1,22 +1,16 @@
 import matplotlib.pyplot as plt
 
-from analysis.analysis_base import Analysis, ResultState
+from analysis.analysis_base import Analysis
 from shared_utils.results import ResultsWriter
-
-
-class _MultivariateResultState:
-    def to_unmodifiable(self) -> None:
-        return None
 
 
 class MultivariateAnalysis(Analysis[None]):
     def __init__(self, df, cols: list):
         self.df = df
         self.cols = cols
-        self._results = _MultivariateResultState()
 
-    def _get_result_state(self) -> ResultState[None]:
-        return self._results
+    def _get_result_state(self) -> None:
+        return None
 
     def calculate(self) -> None:
         pass
